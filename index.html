@@ -27,6 +27,11 @@
   ]
 }
 </script>
+<script>let savedTheme;
+try { savedTheme = localStorage.getItem('portfolio-theme'); } catch {}
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+const root = document.documentElement;
+root.dataset.theme = savedTheme || (systemDark.matches ? 'night' : 'day');</script>
 <style>
 *{box-sizing:border-box}
 :root{--blue:#304ad6;--ink:#152039;--line:#d7dae2}
@@ -86,7 +91,7 @@ body{background:#f7f9f8}
 header{padding:20px 0}
 .logo{display:flex;align-items:center;gap:11px;font:700 17px 'DM Sans',Arial;letter-spacing:-.5px;color:var(--ink)}
 .logo b{padding:9px;background:#112842;color:#99f2da;border-radius:11px;letter-spacing:-1px}
-header>a:last-child{padding:8px 15px;border:1px solid #bacacc;border-radius:9px}
+.tools>a{padding:8px 15px;border:1px solid #bacacc;border-radius:9px}
 #home{position:relative;isolation:isolate;background:radial-gradient(ellipse at 90% 80%,#164952,transparent 56%),#0e2038;color:white;border:0;border-radius:28px;padding:clamp(32px,5vw,72px);overflow:hidden;gap:5%}
 #home:before{content:"";position:absolute;inset:0;background:linear-gradient(#ffffff0a 1px,transparent 1px),linear-gradient(90deg,#ffffff0a 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(90deg,transparent 30%,black);z-index:-1}
 #home h1{font-size:clamp(48px,7vw,89px);letter-spacing:-.055em}
@@ -132,11 +137,35 @@ article h3{margin-top:10px}
 .logo span{display:inline}
 }
 @media(max-width:390px){.logo span{display:none}#home .actions{font-size:13px}#home .btn{width:100%;text-align:center}}
+
+.tools{display:flex;align-items:center;gap:10px}
+#theme{padding:0;width:43px;height:43px;border:1px solid var(--line);border-radius:50%;background:transparent;color:var(--ink);display:grid;place-items:center}
+#theme:hover{background:var(--line)}
+#theme svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#theme .sun,[data-theme=night] #theme .moon{display:none}
+[data-theme=night] #theme .sun{display:block;color:#ffda86}
+[data-theme=night]{color-scheme:dark;--ink:#edf5fc;--blue:#91e6d0;--line:#31455a}
+[data-theme=night] body{background:#091320}
+[data-theme=night] p{color:#bdccdb}
+[data-theme=night] :is(article,form){background:#122235;border-color:var(--line)}
+[data-theme=night] :is(input,textarea,select){background:#0b1828;color:var(--ink);border-color:#607487}
+[data-theme=night] ::placeholder{color:#a1b2c6}
+[data-theme=night] .filters button[aria-pressed=false]{background:#20354a}
+[data-theme=night] :is(.filters button[aria-pressed=true],form button){background:var(--blue);color:#09213a}
+[data-theme=night] figcaption{color:#10213a}
+[data-theme=night] .preview{background:#1a4148}
+[data-theme=night] .web{background:#243c56}
+[data-theme=night] .web div{background:#132538;color:#eef6ff}
+[data-theme=night] .web strong{background:var(--blue)}
+@media(max-width:480px){.logo span{display:none}}
 </style></head>
 <body>
 <header><a class="logo" href="#home" aria-label="Yogesh Srivastava home"><b>YS</b><span>Yogesh Srivastava</span></a>
 <nav><a href="#projects">Projects</a><a href="#about">About</a><a href="#certifications">Credentials</a><a href="#contact">Contact</a></nav>
-<a href="resume.pdf" download>Résumé ↓</a></header>
+<div class="tools"><button type="button" id="theme" aria-label="Night mode" aria-pressed="false">
+<svg class="moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
+<svg class="sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
+</button><a href="resume.pdf" download>Résumé ↓</a></div></header>
 <main>
 <section id="home" class="split">
 <div><small class="status">Open to internships</small>
@@ -202,6 +231,21 @@ article h3{margin-top:10px}
 </section></main>
 <footer>© Yogesh Srivastava<a href="#home">Back to top ↑</a></footer>
 <script>
+const switcher = document.querySelector('#theme');
+function renderTheme(mode) {
+  root.dataset.theme = mode;
+  switcher.setAttribute('aria-pressed', String(mode === 'night'));
+  switcher.title = mode === 'night' ? 'Switch to day mode' : 'Switch to night mode';
+}
+renderTheme(root.dataset.theme);
+switcher.addEventListener('click', () => {
+  savedTheme = root.dataset.theme === 'night' ? 'day' : 'night';
+  renderTheme(savedTheme);
+  try { localStorage.setItem('portfolio-theme', savedTheme); } catch {}
+});
+systemDark.addEventListener?.('change', event => {
+  if (!savedTheme) renderTheme(event.matches ? 'night' : 'day');
+});
 const filters = document.querySelector('.filters');
 filters.hidden = false;
 filters.style.display = 'flex';
