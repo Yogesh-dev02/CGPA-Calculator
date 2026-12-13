@@ -1,4 +1,10 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gradepath | CGPA Calculator & Target Planner</title>
+<link rel="manifest" href="./app.webmanifest">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="icon" href="./icon-192.png">
+<meta name="theme-color" content="#ffffff">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gradepath">
 <meta name="description" content="Calculate your credit-weighted CGPA on a 10-point scale and find the average SGPA you need across your remaining credits to reach your graduation target.">
 <link rel="canonical" href="https://yogesh-dev02.github.io/gradepath/">
 <meta property="og:title" content="Gradepath | CGPA Calculator &amp; Target Planner">
@@ -10,10 +16,13 @@
 *{box-sizing:border-box}body{margin:0;background:#faf9f6;color:#20242d;font:16px Arial,sans-serif;--red:#e84c27;--line:#e6e4df;--muted:#656871}main,nav{width:min(1100px,92%);margin:auto}header{background:white;border-bottom:1px solid var(--line)}nav,.flex,button,.brand,h2,label,.stat{display:flex;align-items:center;gap:10px}nav{height:74px;gap:24px}.brand{margin-right:auto;font-size:23px;font-weight:750;letter-spacing:-1px;gap:7px}svg{flex-shrink:0}button,input{font:inherit;color:inherit}button{border:0;background:none;font-size:14px;font-weight:600;cursor:pointer;padding:9px 0;justify-content:center}button:hover{color:#bc3917}.outline,input{border:1px solid #dddedf;border-radius:9px;background:white;padding:10px 15px}.outline:hover{background:#fff7f1}h1{font-size:clamp(29px,3.4vw,40px);letter-spacing:-1.65px;margin:40px 0 23px;line-height:1.14}h1 span{color:var(--red)}.banner{border-radius:20px;background:linear-gradient(105deg,#fff0df,#ffe0bd);position:relative;overflow:hidden;display:flex;align-items:center;padding:34px 36px;gap:40px;min-height:190px}.art{position:absolute;right:0;bottom:0;width:55%;height:100%}.stat{position:relative;align-items:flex-start;flex-direction:column;font-size:15px;font-weight:500;gap:9px}.stat:first-of-type{padding-right:40px;border-right:1px solid #ebcbb1}.stat b{font-size:34px;letter-spacing:-1px}.stat:first-of-type b{font-size:64px;line-height:1;letter-spacing:-3px}.stat small{font-size:21px;letter-spacing:0;color:#805f50;font-weight:400}.grid{display:grid;grid-template-columns:1.36fr 1fr;gap:24px;margin:24px 0 40px}section,dialog{border-radius:18px;background:white;border:1px solid var(--line);padding:28px;box-shadow:0 3px 8px #38200304}h2{font-size:22px;margin:0;letter-spacing:-.65px}h2 svg{color:var(--red)}.flex{justify-content:space-between}.sample{font-size:12px;color:#80592d;background:#fff2dc;padding:6px 9px;border-radius:6px}table{border-collapse:collapse;width:100%;text-align:left;margin:19px 0 12px;font-size:15px}th{color:var(--muted);font-size:14px;font-weight:500;padding-bottom:12px}td{padding:10px 0;border-top:1px solid #efeeeb}td:first-child{width:37%;font-weight:500}td:last-child{width:32px}td button{color:#84868e;width:100%}input{min-width:0;width:100%;padding:10px 12px;font-variant-numeric:tabular-nums;appearance:textfield}input::-webkit-inner-spin-button{appearance:none}td input{width:86%}input:focus{outline:2px solid #ff956c;outline-offset:1px}input:invalid{border-color:#d43e21}.add{width:100%;color:#d53f1b;border:1px dashed #fdab8f;border-radius:9px;background:#fff9f5;padding:13px}.add:hover{background:#ffede4}label{font-size:15px;margin-top:24px;justify-content:space-between;font-weight:500}#goal{width:85px;text-align:center;font-size:18px;font-weight:bold;color:#cb3917}input[type=range]{appearance:none;height:6px;padding:0;border:0;cursor:pointer;margin:21px 0 8px;background:linear-gradient(to right,var(--red) var(--fill),#eeeae7 var(--fill))}input[type=range]::-webkit-slider-thumb{appearance:none;background:var(--red);width:18px;height:18px;border:2px solid white;border-radius:50%;box-shadow:0 1px 5px #44221150}.ticks,p{color:var(--muted);font-size:14px;line-height:1.5}.ticks{font-size:13px}#left{margin-top:10px}.result{background:#fff2e9;border-radius:13px;padding:19px 20px;margin-top:23px;font-size:15px}.result b{font-size:40px;letter-spacing:-1px;color:#d9441c}.result .flex{margin-top:7px}.status{color:#196748;background:#dff3e7;padding:6px 10px;border-radius:20px;font-size:13px;font-weight:bold}.status.bad{color:#972c16;background:#ffd8ca}.result p{margin:5px 0 0;color:#694d41}dialog{max-width:min(440px,94%);color:inherit}dialog::backdrop{background:#14172260}.primary{background:var(--red);color:white;border-radius:9px;padding:12px 18px}.primary:hover{background:#ba3718;color:white}[hidden]{display:none!important}
 @media(max-width:950px){.banner{gap:22px;padding:24px}.stat:first-of-type{padding-right:22px}.art{width:48%}.grid{gap:15px;grid-template-columns:1.2fr 1fr}section{padding:19px}.stat:first-of-type b{font-size:49px}}
 @media(max-width:760px){.grid{grid-template-columns:1fr;margin-top:16px}nav{height:63px;gap:14px}.brand{font-size:20px}nav button span{display:none}h1{margin:26px 0 18px}.banner{align-items:flex-start;flex-direction:column;gap:17px;padding:22px}.stat:first-of-type{border:0}.stat{gap:4px;font-size:14px}.stat:first-of-type b{font-size:46px}.stat b{font-size:23px}.stat small{font-size:16px}.art{width:78%;height:80%;right:-10%}.stat:not(:first-of-type){flex-direction:row-reverse;align-items:center;gap:7px}.stat:not(:first-of-type) b{min-width:32px}h2{font-size:19px}.sample{padding:5px}td input{padding:10px 6px}table{font-size:14px}td:first-child{width:35%}td:last-child{width:24px}}
+#install{color:#c63c1a}#offline{font-size:14px;color:#27634c;margin:16px 0 -14px}#setup p{font-size:16px}
+@media(max-width:540px){nav{gap:10px}.brand{font-size:18px;gap:3px}.brand svg{width:29px}#reset{padding:9px}#reset svg,#install svg{display:none}}
+@media(display-mode:standalone){#install{display:none}}
 </style>
 <svg style="display:none"><symbol id="book" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v15q6-2 10 1 4-3 10-1V5q-6-2-10 1v15"/></symbol><symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol><symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol></svg>
-<header><nav><div class="brand"><svg width="37" height="34" viewBox="0 0 40 36" fill="#ef5128"><path d="M0 12 20 2l20 10-20 10zM7 18l13 6.5L33 18v9q-13 10-26 0zM36 16l3-1v11h-3z"/></svg>Gradepath</div><button id="help" aria-label="How it works"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4 3q-1 .4-1 2M12 16v2"/></svg><span>How it works</span></button><button class="outline" id="reset"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></svg>Reset</button></nav></header>
-<main><h1>CGPA Calculator <span>&amp;</span> Target Planner</h1>
+<header><nav><div class="brand"><svg width="37" height="34" viewBox="0 0 40 36" fill="#ef5128"><path d="M0 12 20 2l20 10-20 10zM7 18l13 6.5L33 18v9q-13 10-26 0zM36 16l3-1v11h-3z"/></svg>Gradepath</div><button id="install"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6"/></svg>Install<span>app</span></button><button id="help" aria-label="How it works"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9 9a3 3 0 1 1 4 3q-1 .4-1 2M12 16v2"/></svg><span>How it works</span></button><button class="outline" id="reset"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7"/></svg>Reset</button></nav></header>
+<main><div id="offline" role="status" hidden>Offline · Your calculator is available on this device</div><h1>CGPA Calculator <span>&amp;</span> Target Planner</h1>
 <div class="banner">
 <svg class="art" viewBox="0 0 600 200" preserveAspectRatio="none" aria-hidden="true">
 <circle cx="440" cy="96" r="81" fill="#fff4ce"/><g fill="#fff8e6"><path d="M150 76q0-10 17-10 10-24 32-9 13-3 17 10 19 0 20 9zM510 55q4-10 19-9 14-24 30 0 17 0 18 9z"/></g>
@@ -36,7 +45,11 @@
 <label for="goal">Target CGPA<input id="goal" type="number" min="0" max="10" step=".01" required></label><input type="range" aria-label="Target CGPA slider" id="range" min="0" max="10" step=".01"><div class="flex ticks"><span>0</span><span>5</span><span>10</span></div>
 <label for="left">Remaining credits</label><input id="left" type="number" min="0" step="any" placeholder="Enter credits left in your degree" required>
 <div class="result" aria-live="polite">Required average SGPA<div class="flex"><b id="need"></b><span class="status" id="status"></span></div><p id="note"></p></div></section></div><p style="margin-bottom:38px">Gradepath calculates CGPA by weighting each semester’s SGPA by its credits. Enter the credits left in your degree to see the average SGPA needed for your target on a 10-point scale.</p></main>
-<dialog id="modal"><h2 id="title"></h2><div id="info"></div><form method="dialog" class="flex"><button>Close</button><button value="clear" class="primary" id="clear">Clear all</button></form></dialog>
+<dialog id="setup"><h2>Install Gradepath</h2>
+<p><strong>iPhone or iPad</strong><br>Open this page in Safari, tap Share, then Add to Home Screen and Add.</p>
+<p><strong>Android</strong><br>Open the Chrome menu and choose Add to Home screen, then Install if offered.</p>
+<p><strong>Computer</strong><br>In Chrome or Edge, use the install icon in the address bar or the app installation option in the browser menu.</p>
+<p id="ready" role="status">Preparing offline access…</p><form method="dialog"><button class="primary">Close</button></form></dialog><dialog id="modal"><h2 id="title"></h2><div id="info"></div><form method="dialog" class="flex"><button>Close</button><button value="clear" class="primary" id="clear">Clear all</button></form></dialog>
 <script>
 const $=id=>document.getElementById(id),rows=$('rows'),goal=$('goal'),range=$('range'),left=$('left'),modal=$('modal')
 let data={grades:[['7.80','20'],['8.20','22'],['8.50','20'],['8.70','22']],goal:'8.50',left:'42',sample:true}
@@ -80,4 +93,24 @@ $('add').onclick=()=>{data.grades.push(['','']);draw();rows.lastElementChild.que
 function show(reset){$('title').textContent=reset?'Clear all entries?':'How it works';$('info').innerHTML=reset?'<p>This clears all semester grades and your target plan from this browser.</p>':'<p>Use Reset to clear the example. Add each completed semester’s SGPA on a 10-point scale and its credits. Entries are saved in this browser when storage is available.</p><p><strong>CGPA</strong> is the sum of SGPA × credits divided by completed credits.</p><p>Set your graduation target and enter all remaining credits. We subtract your earned grade points from the points needed at graduation, then divide by remaining credits. The required average rounds up to two decimals.</p>';$('clear').hidden=!reset;modal.returnValue='';modal.showModal()}
 $('reset').onclick=()=>show(true);$('help').onclick=()=>show(false);modal.onclose=()=>{if(modal.returnValue==='clear'){data={grades:[['','']],goal:'',left:'',sample:false};draw();rows.querySelector('input').focus()}}
 draw()
+let promptEvent
+const install=$('install')
+if(navigator.standalone)install.hidden=true
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptEvent=e})
+window.addEventListener('appinstalled',()=>{install.hidden=true;$('setup').close()})
+install.onclick=async()=>{
+ if(!promptEvent){$('setup').showModal();return}
+ const ev=promptEvent;promptEvent=null
+ try{await ev.prompt();await ev.userChoice}catch{$('setup').showModal()}
+}
+const connection=()=>{$('offline').hidden=navigator.onLine}
+window.addEventListener('offline',connection)
+window.addEventListener('online',connection)
+connection()
+const unavailable=()=>{$('ready').textContent='Offline access is unavailable. Try reopening this page online in a regular browser window.'}
+if('serviceWorker' in navigator){
+ navigator.serviceWorker.register('./sw.js',{scope:'./'}).then(()=>navigator.serviceWorker.ready).then(()=>{
+ $('ready').textContent='Ready for offline use. Grades are stored locally and do not sync between devices.'
+ }).catch(unavailable)
+}else unavailable()
 </script></html>
