@@ -4,8 +4,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Yogesh Srivastava - Aspiring Software Developer and Web Developer. Explore my projects, skills and coding journey.">
-  <title>Yogesh Srivastava | Developer Portfolio</title>
+  <meta name="description" content="Explore C programming and web development projects by Yogesh Srivastava, a BCA student at PSIT Kanpur seeking software development internships.">
+  <title>Yogesh Srivastava | Software &amp; Web Development</title>
 
   <!-- Google Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -80,34 +80,87 @@ h1{font-size:min(14vw,82px)}
 .filters button{font-size:14px;padding:8px 12px}
 }
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}article{transition:transform .2s}article:hover{transform:translateY(-3px)}}
+
+:root{--ink:#10213a;--blue:#135f60;--line:#d8e1e2}
+body{background:#f7f9f8}
+header{padding:20px 0}
+.logo{display:flex;align-items:center;gap:11px;font:700 17px 'DM Sans',Arial;letter-spacing:-.5px;color:var(--ink)}
+.logo b{padding:9px;background:#112842;color:#99f2da;border-radius:11px;letter-spacing:-1px}
+header>a:last-child{padding:8px 15px;border:1px solid #bacacc;border-radius:9px}
+#home{position:relative;isolation:isolate;background:radial-gradient(ellipse at 90% 80%,#164952,transparent 56%),#0e2038;color:white;border:0;border-radius:28px;padding:clamp(32px,5vw,72px);overflow:hidden;gap:5%}
+#home:before{content:"";position:absolute;inset:0;background:linear-gradient(#ffffff0a 1px,transparent 1px),linear-gradient(90deg,#ffffff0a 1px,transparent 1px);background-size:44px 44px;mask-image:linear-gradient(90deg,transparent 30%,black);z-index:-1}
+#home h1{font-size:clamp(48px,7vw,89px);letter-spacing:-.055em}
+#home span,.status{color:#9defd6}
+.status:before{background:#80ecc9;box-shadow:0 0 0 5px #80ecc91a}
+#home p{color:#d1deeb;max-width:44ch}
+#home .role{font-size:clamp(18px,2vw,23px);font-weight:600;color:white;margin-bottom:0;letter-spacing:-.03em}
+#home a{color:white}
+#home .btn{background:#9defd6;color:#10283a}
+#home .btn:hover{background:white}
+figure{background:none;padding:5%;margin:auto;width:100%;max-width:380px}
+figure:before,figure:after{content:"";position:absolute;inset:1%;border-radius:50%;border:1px solid #99efd663;z-index:-1}
+figure:after{inset:-3%;border-style:dashed;opacity:.55}
+img{border-radius:50%;box-shadow:none;aspect-ratio:1;object-fit:cover}
+figcaption{bottom:3%;left:50%;transform:translateX(-50%);white-space:nowrap;background:white;color:var(--ink);font:600 14px 'DM Sans',Arial;border-radius:40px;box-shadow:0 5px 20px #06112230}
+#projects{border:0}
+.filters button[aria-pressed=false]{background:#e6eceb}
+article:first-child{background:white}
+article{overflow:hidden;box-shadow:0 4px 12px #10213a05}
+article:not([hidden]){display:flex;flex-direction:column;align-items:flex-start}
+article a{margin-top:auto}
+article h3{margin-top:10px}
+.preview{align-self:stretch;margin:-28px -28px 24px;background:#dceee9;padding:24px 10% 0;height:176px;overflow:hidden}
+.preview div{height:165px;border-radius:12px;background:#122940;color:#a1f4db;box-shadow:0 12px 28px #12294029;padding:17px;font:14px/1.75 monospace}
+.preview i{display:block;width:8px;height:8px;background:#79ddc0;border-radius:100%;box-shadow:14px 0 #7393ab,28px 0 #7393ab;margin-bottom:16px}
+.preview em{font-style:normal;color:white}
+.web{background:#dfe7f5}
+.web div{background:white;color:#152a47;font:700 24px/1.05 'Space Grotesk',Arial}
+.web img{width:82px;float:right;margin-right:4%}
+.web strong{display:block;background:#165e60;width:72px;height:12px;margin-top:12px;border-radius:4px}
+#contact form{box-shadow:0 14px 36px #10213a09}
+:focus-visible{outline:3px solid #e39724;outline-offset:4px}
+@media(max-width:950px){.logo span{display:none}.actions{gap:14px}}
+@media(max-width:760px){
+#home{gap:32px;padding:32px 6%;border-radius:20px}
+#home h1{font-size:min(13.5vw,78px)}
+#home figure{width:74%;max-width:260px}
+#home .btn{padding:12px 15px}
+.preview{margin:-20px -20px 20px;padding:20px 6% 0}
+.preview div{font-size:clamp(11px,3vw,14px);padding:14px}
+.web div{font-size:clamp(18px,5vw,24px)}
+.web img{width:32%}
+.logo span{display:inline}
+}
+@media(max-width:390px){.logo span{display:none}#home .actions{font-size:13px}#home .btn{width:100%;text-align:center}}
 </style></head>
 <body>
-<header><a class="logo" href="#home" aria-label="Yogesh Srivastava home">YS.</a>
+<header><a class="logo" href="#home" aria-label="Yogesh Srivastava home"><b>YS</b><span>Yogesh Srivastava</span></a>
 <nav><a href="#projects">Projects</a><a href="#about">About</a><a href="#certifications">Credentials</a><a href="#contact">Contact</a></nav>
 <a href="resume.pdf" download>Résumé ↓</a></header>
 <main>
 <section id="home" class="split">
 <div><small class="status">Open to internships</small>
 <h1>Yogesh<br><span>Srivastava</span></h1>
-<p>I’m a BCA student at PSIT Kanpur. I build web interfaces and C programs, and I’m exploring how to make digital certificates easier to verify.</p>
+<p class="role">Software &amp; web development</p>
+<p>I’m a BCA student at PSIT Kanpur. I build C programs that manage records and web interfaces that work across devices.</p>
 <div class="actions"><a class="btn" href="#projects">View projects ↓</a><a href="https://github.com/Yogesh-dev02">GitHub ↗</a><a href="https://www.linkedin.com/in/yogeshsrivastava2630177/">LinkedIn ↗</a></div></div>
-<figure><img src="yogesh-profile.jpg" alt="Yogesh Srivastava on campus"><figcaption>⌖ Kanpur, India</figcaption></figure>
+<figure><img src="yogesh-profile.jpg" alt="Yogesh Srivastava on campus"><figcaption>Kanpur, India</figcaption></figure>
 </section>
-<section id="projects"><small>01 / Portfolio</small><h2>Selected projects</h2>
+<section id="projects"><small>01 / Work</small><h2>Selected projects</h2>
 <div class="filters" hidden style="display:none"><button aria-pressed="true">All</button><button aria-pressed="false">C</button><button aria-pressed="false">Web</button><button aria-pressed="false">In progress</button></div>
 <div class="grid">
-<article data-type="C"><small>01 / C programming</small><h3>Student Management</h3><p>Save student records to a file and retrieve them in later sessions using C structures and file handling.</p><a href="https://github.com/Yogesh-dev02/CodeAlpha_StudentManagementSystem" aria-label="View Student Management source on GitHub">View source ↗</a></article>
-<article data-type="Web"><small>02 / Web</small><h3>Personal Portfolio</h3><p>A responsive site built with HTML, CSS and JavaScript. Filter projects by topic and send an internship enquiry.</p><a href="https://github.com/Yogesh-dev02/Yogesh-dev02.github.io" aria-label="View Personal Portfolio source on GitHub">View source ↗</a></article>
-<article data-type="C"><small>03 / C programming</small><h3>Matrix Operations</h3><p>Add, multiply and transpose matrices using two-dimensional arrays.</p><a href="https://github.com/Yogesh-dev02/CodeAlpha_MatrixOperations" aria-label="View Matrix Operations source on GitHub">View source ↗</a></article>
-<article data-type="C"><small>04 / C programming</small><h3>Bank Management</h3><p>Simulate account creation, deposits, withdrawals and balance checks in a console program.</p><a href="https://github.com/Yogesh-dev02/CodeAlpha_BankManagementSystem" aria-label="View Bank Management source on GitHub">View source ↗</a></article>
-<article data-type="C"><small>05 / C programming</small><h3>Calculator</h3><p>Choose an arithmetic operation from a menu and calculate the result using a switch statement.</p><a href="https://github.com/Yogesh-dev02/CodeAlpha_Calculator" aria-label="View Calculator source on GitHub">View source ↗</a></article>
-<article data-type="Web"><small>06 / Web</small><h3>Interactive Calculator</h3><p>A browser calculator with keyboard input and support for decimal numbers.</p></article>
-<article data-type="In progress"><small>07 / In progress</small><h3>CredVault</h3><p>I’m working on a platform for issuing certificates and checking whether a certificate is valid.</p></article>
-<article data-type="In progress"><small>08 / In progress</small><h3>Meet Me</h3><p>I’m developing a social media project to explore how people connect and share updates online.</p></article>
+<article data-type="C"><div class="preview" aria-hidden="true"><div><i></i><em>struct Student {</em><br>&nbsp; int rollNumber;<br>&nbsp; char name[50];<br><em>};</em></div></div><small>C · Structures · File handling</small><h3>Student Management</h3><p>Save student records to a file and retrieve them in later sessions using C structures and file handling.</p><a href="https://github.com/Yogesh-dev02/CodeAlpha_StudentManagementSystem" aria-label="View Student Management source on GitHub">View source ↗</a></article>
+<article data-type="Web"><div class="preview web" aria-hidden="true"><div><i></i><img src="yogesh-profile.jpg" alt="">Yogesh<br>Srivastava<strong></strong></div></div><small>HTML · CSS · JavaScript</small><h3>Personal Portfolio</h3><p>A responsive site built with HTML, CSS and JavaScript. Filter projects by topic and send an internship enquiry.</p><a href="https://github.com/Yogesh-dev02/Yogesh-dev02.github.io" aria-label="View Personal Portfolio source on GitHub">View source ↗</a></article>
+<article data-type="C"><small>C programming</small><h3>Matrix Operations</h3><p>Add, multiply and transpose matrices using two-dimensional arrays.</p><a href="https://github.com/Yogesh-dev02/CodeAlpha_MatrixOperations" aria-label="View Matrix Operations source on GitHub">View source ↗</a></article>
+<article data-type="C"><small>C programming</small><h3>Bank Management</h3><p>Simulate account creation, deposits, withdrawals and balance checks in a console program.</p><a href="https://github.com/Yogesh-dev02/CodeAlpha_BankManagementSystem" aria-label="View Bank Management source on GitHub">View source ↗</a></article>
+<article data-type="C"><small>C programming</small><h3>Calculator</h3><p>Choose an arithmetic operation from a menu and calculate the result using a switch statement.</p><a href="https://github.com/Yogesh-dev02/CodeAlpha_Calculator" aria-label="View Calculator source on GitHub">View source ↗</a></article>
+<article data-type="Web"><small>Web</small><h3>Interactive Calculator</h3><p>A browser calculator with keyboard input and support for decimal numbers.</p></article>
+<article data-type="In progress"><small>In progress</small><h3>CredVault</h3><p>I’m working on a platform for issuing certificates and checking whether a certificate is valid.</p></article>
+<article data-type="In progress"><small>In progress</small><h3>Meet Me</h3><p>I’m developing a social media project to explore how people connect and share updates online.</p></article>
 </div></section>
 <section class="split" id="about">
-<div><small>02 / About</small><h2>What I’m learning</h2>
-<p>Writing C programs taught me how to organise data and save it between sessions. On the web, I’m interested in how people interact with that data, from entering numbers with a keyboard to searching for a record.</p>
+<div><small>02 / About</small><h2>Technical skills</h2>
+<p>My C projects focus on data structures and file handling. I’m also learning React and Supabase to build web applications.</p>
 <ul id="skills"><li><b>Programming</b> · C, JavaScript</li><li><b>Web</b> · HTML, CSS, React.js</li><li><b>Tools</b> · Git, GitHub, Supabase</li><li><b>Interests</b> · Frontend development, cybersecurity</li></ul>
 <a href="https://www.hackerrank.com/profile/2630177_Yogesh">HackerRank profile ↗</a></div>
 <div id="education"><small>Education</small><h2>PSIT Kanpur</h2>
@@ -117,7 +170,7 @@ h1{font-size:min(14vw,82px)}
 <section id="certifications"><small>03 / Credentials</small><h2>Certifications &amp; learning</h2>
 <div class="split"><ul><li>OPSWAT Cybersecurity Fundamentals Associate (OCFA)</li><li>Introduction to CIP</li><li>C Programming Basics · Simplilearn</li></ul>
 <ul><li>C Programming Badge · HackerRank</li><li>AI Skills Passport · EY &amp; Microsoft</li><li>AI Tools &amp; Side Income Workshop · be10X</li></ul></div></section>
-<section id="contact" class="split"><div><small>04 / Contact</small><h2>Let’s work together</h2>
+<section id="contact" class="split"><div><small>04 / Contact</small><h2>Get in touch</h2>
 <p>I’m looking for software and web development internships. If you have an opening or a project in mind, I’d love to hear from you.</p>
 <a href="mailto:srivastavayogesh424@gmail.com">srivastavayogesh424@gmail.com</a>
 <div class="actions" id="resume"><a href="resume.pdf" download>Download résumé ↓</a><a href="https://www.linkedin.com/in/yogeshsrivastava2630177/">LinkedIn ↗</a></div></div>
