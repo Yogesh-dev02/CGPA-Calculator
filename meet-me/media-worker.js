@@ -1,0 +1,80 @@
+(() => {
+  // src/parts.js
+  var partSize = 6 * 1024 * 1024;
+  var maxSize = 500 * 1024 * 1024;
+  var types = { jpeg: "image/jpeg", png: "image/png", webp: "image/webp", webm: "video/webm", mp4: "video/mp4" };
+  var base = "https://tehllubrubzoaopxavfm.supabase.co/storage/v1/object/public/moments/";
+  function describe(src) {
+    if (!src?.startsWith(base)) return;
+    const path = src.slice(base.length);
+    const m = /^([a-f0-9-]{36}\/mm1-[a-f0-9-]{36}-([0-9]{7,9}))\/0\.(jpeg|png|webp|webm|mp4)$/.exec(path);
+    if (!m) return;
+    const size = Number(m[2]);
+    if (size <= partSize || size > maxSize) return;
+    return { path, size, type: types[m[3]], count: Math.ceil(size / partSize), part: (i) => m[1] + "/" + i + "." + m[3] };
+  }
+  async function piece(info, i, signal) {
+    const wanted = Math.min(partSize, info.size - i * partSize);
+    for (let retry = 0; ; retry++) {
+      try {
+        const r = await fetch(base + info.part(i), { signal, credentials: "omit", referrerPolicy: "no-referrer" });
+        if (!r.ok || Number(r.headers.get("content-length")) > wanted) throw Error("Media unavailable");
+        const b = await r.blob();
+        if (b.size !== wanted) throw Error("Incomplete media");
+        return b;
+      } catch (e) {
+        if (signal?.aborted || retry >= 2) throw e;
+        await new Promise((r) => setTimeout(r, 600 * (retry + 1)));
+      }
+    }
+  }
+
+  // src/worker.js
+  self.addEventListener("install", (event) => event.waitUntil(self.skipWaiting()));
+  self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+  var prefix = self.registration.scope + "media-v1/";
+  var cache = /* @__PURE__ */ new Map();
+  function fetchPart(info, i) {
+    const key = info.part(i);
+    if (!cache.has(key)) {
+      const pending = piece(info, i).catch((e) => {
+        cache.delete(key);
+        throw e;
+      });
+      cache.set(key, pending);
+      if (cache.size > 3) cache.delete(cache.keys().next().value);
+    }
+    return cache.get(key);
+  }
+  function rangeResponse(req, info) {
+    const size = info.size, range = req.headers.get("range");
+    let start = 0, end = size - 1;
+    const invalid = () => new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + size } });
+    if (range) {
+      const m = /^bytes=(\d*)-(\d*)$/i.exec(range);
+      if (!m || !m[1] && !m[2]) return invalid();
+      if (!m[1]) start = Math.max(0, size - Number(m[2]));
+      else {
+        start = Number(m[1]);
+        if (m[2]) end = Math.min(end, Number(m[2]));
+      }
+      if (start > end) return invalid();
+    }
+    let offset = start;
+    const headers = { "Content-Type": info.type, "Content-Length": String(end - start + 1), "Accept-Ranges": "bytes", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" };
+    if (range) headers["Content-Range"] = "bytes " + start + "-" + end + "/" + size;
+    const body = req.method === "HEAD" ? null : new ReadableStream({ async pull(c) {
+      const i = Math.floor(offset / partSize), chunk = await fetchPart(info, i);
+      const next = Math.min(end + 1, (i + 1) * partSize, offset + 262144);
+      c.enqueue(new Uint8Array(await chunk.slice(offset - i * partSize, next - i * partSize).arrayBuffer()));
+      offset = next;
+      if (offset > end) c.close();
+    } });
+    return new Response(body, { status: range ? 206 : 200, headers });
+  }
+  self.addEventListener("fetch", (e) => {
+    if (!e.request.url.startsWith(prefix) || !["GET", "HEAD"].includes(e.request.method)) return;
+    const info = describe(base + e.request.url.slice(prefix.length));
+    if (info) e.respondWith(rangeResponse(e.request, info));
+  });
+})();
