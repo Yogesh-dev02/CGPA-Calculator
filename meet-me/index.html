@@ -5933,8 +5933,13 @@ article.box .actions button[aria-label="Share"]:hover{transform:translateY(-2px)
  .mmSnapDock>button[aria-label="Messages"].active svg,
  .mmSnapDock>button[aria-label="Create post"].active svg,
  .mmSnapDock>button[aria-label="Explore"].active svg{
-   animation:mmDockIconActive .9s ease-in-out infinite alternate;
-   filter:drop-shadow(0 0 7px #8b5cf6cc)
+   animation:mmDockIconActive .85s cubic-bezier(.2,.8,.2,1) both;
+   filter:drop-shadow(0 0 8px #8b5cf6dd)
+ }
+ .mmSnapDock>button[aria-label="Messages"].active::after,
+ .mmSnapDock>button[aria-label="Create post"].active::after,
+ .mmSnapDock>button[aria-label="Explore"].active::after{
+   animation:mmDockVortexPulse 1.2s ease-in-out infinite alternate
  }
  .mmSnapDock>button[aria-label="Messages"].active .mmDockLabel,
  .mmSnapDock>button[aria-label="Create post"].active .mmDockLabel,
@@ -5950,8 +5955,9 @@ article.box .actions button[aria-label="Share"]:hover{transform:translateY(-2px)
 }
 @keyframes mmDockVortexSpin{to{transform:translateX(-50%) rotate(360deg)}}
 @keyframes mmDockVortexPulse{from{opacity:.3;scale:.82}to{opacity:1;scale:1.13}}
-@keyframes mmDockIconDrift{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-2px) rotate(4deg)}}
-@keyframes mmDockIconActive{from{transform:translateY(-1px) scale(1)}to{transform:translateY(-3px) scale(1.12)}}
+@keyframes mmDockIconDrift{0%,100%{transform:translateY(0) rotate(0) scale(1)}25%{transform:translateY(-2px) rotate(8deg) scale(1.04)}50%{transform:translateY(-1px) rotate(0) scale(1.06)}75%{transform:translateY(-2px) rotate(-8deg) scale(1.04)}}
+@keyframes mmDockIconActive{0%{transform:translateY(3px) rotate(-180deg) scale(.72)}55%{transform:translateY(-3px) rotate(12deg) scale(1.18)}78%{transform:translateY(-1px) rotate(-5deg) scale(1.08)}100%{transform:translateY(-1px) rotate(0) scale(1.1)}}
+@keyframes mmDockEnergyConverge{0%{transform:translate(-50%,-50%) scale(.45);opacity:0}35%{opacity:1}75%{transform:translate(-50%,-50%) scale(1.16);opacity:.9}100%{transform:translate(-50%,-50%) scale(.45);opacity:0}}
 @media(prefers-reduced-motion:reduce){
  .mmSnapDock>button[aria-label="Messages"]::before,
  .mmSnapDock>button[aria-label="Create post"]::before,
