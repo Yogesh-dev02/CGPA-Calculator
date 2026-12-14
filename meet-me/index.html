@@ -846,12 +846,17 @@ function mmSocial(uid,demo,db){
   const track=()=>{if(document.hidden)room.untrack().catch(()=>{});else room.track({active:true}).catch(()=>{})}
   room.on('presence',{event:'sync'},sync).on('presence',{event:'join'},sync).on('presence',{event:'leave'},sync).subscribe(status=>{if(status==='SUBSCRIBED')track()})
   document.addEventListener('visibilitychange',track)
-  Ze.from('mm_member_tags').select('member,tag').then(({data,error})=>{
+  async function refreshTags(){
+   const {data,error}=await Ze.from('mm_member_tags').select('member,tag')
    if(!alive||error)return
    const next={};for(const row of data||[])(next[row.member]??=[]).push(row.tag)
    setMemberTags(next)
-  })
-  return()=>{alive=false;document.removeEventListener('visibilitychange',track);Ze.removeChannel(room)}
+  }
+  const refreshWhenVisible=()=>{if(!document.hidden)refreshTags().catch(()=>{})}
+  refreshTags().catch(()=>{})
+  const tagTimer=window.setInterval(()=>{if(!document.hidden)refreshTags().catch(()=>{})},10000)
+  document.addEventListener('visibilitychange',refreshWhenVisible)
+  return()=>{alive=false;window.clearInterval(tagTimer);document.removeEventListener('visibilitychange',track);document.removeEventListener('visibilitychange',refreshWhenVisible);Ze.removeChannel(room)}
  },[uid,demo])
 
  function pulse(peer,on){
