@@ -338,15 +338,42 @@ function mmVideoRecorder({choose,busy,notice}){
 }
 function mmCamera({file,choose,busy,notice,trigger}){
  const h=w.createElement,video=w.useRef(null),stream=w.useRef(null),rev=w.useRef(0),dialog=w.useRef(null),canvas=w.useRef(null),source=w.useRef(null),input=w.useRef(null)
- const swipe=w.useRef(null),clock=w.useRef(null),rail=w.useRef(null),photos=w.useRef({}),gallery=w.useRef(null)
+ const swipe=w.useRef(null),clock=w.useRef(null),rail=w.useRef(null),photos=w.useRef({}),gallery=w.useRef(null),holdRecorder=w.useRef(null),holdAudio=w.useRef(null),holdChunks=w.useRef([]),holdStarted=w.useRef(false),holdIgnoreClick=w.useRef(false),holdLimit=w.useRef(null)
  const [mode,setMode]=be.useState(''),[facing,face]=be.useState('user'),[filter,setFilter]=be.useState('Original'),[preview,show]=be.useState(''),[error,fail]=be.useState('')
- const [amount,strength]=be.useState(100),[delay,timer]=be.useState(0),[count,tick]=be.useState(0),[grid,lines]=be.useState(false),[before,compare]=be.useState(false)
+ const [amount,strength]=be.useState(100),[delay,timer]=be.useState(0),[count,tick]=be.useState(0),[grid,lines]=be.useState(false),[before,compare]=be.useState(false),[holdRecording,setHoldRecording]=be.useState(false)
  const names=Object.keys(mmLooks),live=mode==='live',editing=mode==='edit',active=live||editing,fx=mmFx(filter,before?0:amount)
  function cancel(){clearInterval(clock.current);clock.current=null;tick(0)}
  function stop(){
-   rev.current++;cancel()
+   rev.current++;cancel();clearTimeout(holdLimit.current)
+   if(holdRecorder.current?.state==='recording')holdRecorder.current.stop()
+   holdAudio.current?.getTracks().forEach(t=>t.stop());holdAudio.current=null;holdRecorder.current=null;setHoldRecording(false)
    stream.current?.getTracks().forEach(t=>t.stop());stream.current=null
    if(video.current)video.current.srcObject=null
+ }
+ async function startHoldVideo(){
+   if(!live||!stream.current||holdRecorder.current)return
+   holdStarted.current=true;holdIgnoreClick.current=true
+   try{
+     if(!window.MediaRecorder||!navigator.mediaDevices?.getUserMedia)throw Error('Video recording is not supported in this browser.')
+     const mic=await navigator.mediaDevices.getUserMedia({audio:true,video:false})
+     if(!holdStarted.current||!stream.current){mic.getTracks().forEach(t=>t.stop());return}
+     holdAudio.current=mic
+     const combined=new MediaStream([...stream.current.getVideoTracks(),...mic.getAudioTracks()])
+     const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(x=>MediaRecorder.isTypeSupported?.(x))
+     const rec=new MediaRecorder(combined,mime?{mimeType:mime}:undefined);holdChunks.current=[]
+     rec.ondataavailable=e=>{if(e.data?.size)holdChunks.current.push(e.data)}
+     rec.onstop=()=>{
+       clearTimeout(holdLimit.current);holdAudio.current?.getTracks().forEach(t=>t.stop());holdAudio.current=null;holdRecorder.current=null;setHoldRecording(false)
+       const type=rec.mimeType||'video/webm',blob=new Blob(holdChunks.current,{type})
+       if(blob.size){const ext=type.includes('mp4')?'mp4':'webm';choose(new File([blob],'meet-me-story-'+Date.now()+'.'+ext,{type,lastModified:Date.now()}));close()}
+     }
+     holdRecorder.current=rec;rec.start(250);setHoldRecording(true)
+     holdLimit.current=setTimeout(()=>stopHoldVideo(),60000)
+   }catch(e){holdStarted.current=false;holdIgnoreClick.current=false;setHoldRecording(false);holdAudio.current?.getTracks().forEach(t=>t.stop());holdAudio.current=null;notice(e?.name==='NotAllowedError'?'Allow microphone access to record a video story.':e?.message||'Could not start video recording.')}
+ }
+ function stopHoldVideo(){
+   holdStarted.current=false;clearTimeout(holdLimit.current)
+   if(holdRecorder.current?.state==='recording')holdRecorder.current.stop()
  }
  function close(){
    stop();source.current=null;setMode('');fail('');compare(false);setFilter('Original');strength(100);dialog.current?.close()
@@ -465,12 +492,13 @@ function mmCamera({file,choose,busy,notice,trigger}){
  (error||mode==='loading'||mode==='saving')&&h('div',{className:'lensStatus',role:'status'},error||(mode==='loading'?'Opening…':'Saving…'))),
  mode==='error'&&h('div',{className:'lensFoot'},btn('Open camera',()=>input.current.click(),'primary'),btn('Gallery',()=>gallery.current.click(),'soft')),
  active&&h('div',{className:'lensPanel'},
+ live&&h('small',{style:{color:'#d7d3e2',textAlign:'center'}},holdRecording?'● Recording… release to stop':'Tap shutter for photo · Hold for video'),
  h('div',{className:'lensStrength'},filter==='Original'?h('span',null,'Swipe the photo to try filters'):h(w.Fragment,null,h('span',null,'Intensity'),h('input',{type:'range',min:0,max:100,value:amount,'aria-label':'Filter intensity',onChange:e=>{strength(+e.target.value);compare(false)}}),h('span',null,amount+'%'))),
  h('div',{ref:rail,className:'lensRail'},names.map(k=>btn(k,()=>select(k),'lensOption',h(w.Fragment,null,h('i',null,h('canvas',{ref:el=>{photos.current[k]=el},width:96,height:96,style:{filter:mmFx(k),transform:live&&facing==='user'?'scaleX(-1)':'none'}})),h('span',null,k)),{'aria-pressed':filter===k}))),
  live?h('div',{className:'lensFoot'},
- btn('Gallery',()=>gallery.current.click(),'lensIcon',dmIcon('library',24),{disabled:!!count}),
- btn(count?'Cancel timer':'Capture',capture,'lensSnap',h('i')),
- btn('Switch camera',flip,'lensIcon',dmIcon('flip',26),{disabled:!!count})):
+ btn('Gallery',()=>gallery.current.click(),'lensIcon',dmIcon('library',24),{disabled:!!count||holdRecording}),
+ h('button',{type:'button',className:'lensSnap'+(holdRecording?' isRecording':''),disabled:!!count||busy,'aria-label':holdRecording?'Recording video, release to stop':'Tap for photo or hold to record video',title:'Tap for photo · Hold for video',onPointerDown:e=>{if(e.button!==undefined&&e.button!==0)return;e.preventDefault();startHoldVideo()},onPointerUp:e=>{if(holdStarted.current){e.preventDefault();stopHoldVideo()}},onPointerCancel:stopHoldVideo,onContextMenu:e=>e.preventDefault(),onClick:()=>{if(holdIgnoreClick.current){holdIgnoreClick.current=false;return}capture()}},h('i')),
+ btn('Switch camera',flip,'lensIcon',dmIcon('flip',26),{disabled:!!count||holdRecording})):
  h('div',{className:'lensFoot'},btn('Retake',()=>openCamera(facing),'lensRetake'),btn('Use photo',save,'primary'))))))
 }
 function mmAlertMode(uid){
@@ -4654,7 +4682,7 @@ body:has(.mmLensFull[open]){overflow:hidden}
 .lensOption[aria-pressed=true] i{background:linear-gradient(135deg,#56edff,#8754ff 54%,#f885c6)}
 .mmLensFull .lensOption[aria-pressed=true]{color:white;font-weight:750}
 .lensFoot{width:min(88%,360px);margin:0 auto;justify-content:space-between;min-height:68px;gap:10px}
-.mmLensFull .lensSnap{width:68px;height:68px;border:3px solid white;border-radius:50%;padding:4px;background:transparent}
+.mmLensFull .lensSnap{width:68px;height:68px;border:3px solid white;border-radius:50%;padding:4px;background:transparent;touch-action:none;user-select:none;-webkit-user-select:none}.mmLensFull .lensSnap.isRecording{border-color:#ff355e;box-shadow:0 0 0 5px #ff355e44}.mmLensFull .lensSnap.isRecording i{background:#ff355e;transform:scale(.72)}
 .lensSnap i{display:block;width:100%;height:100%;border-radius:50%;background:white}.lensSnap:active i{transform:scale(.84)}
 .lensFoot .lensRetake,.mmLensFull .lensFoot .primary,.mmLensFull .lensFoot .soft{padding:13px 22px;border-radius:24px;font-size:15px;font-weight:650}
 .mmLensFull .lensFoot .soft,.lensFoot .lensRetake{background:#252531}
