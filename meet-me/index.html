@@ -4739,7 +4739,7 @@ nav button[aria-label=Profile]>.avatar{display:grid!important;box-shadow:0 0 0 1
 #strip>button{display:flex!important;flex:0 0 88px!important;width:88px!important;max-width:88px!important;min-width:88px!important;flex-direction:column!important;align-items:center!important;justify-content:flex-start!important;gap:7px!important;padding:0!important;background:transparent!important;color:#fff!important;border:0!important;border-radius:0!important;font-size:12px!important;font-weight:550!important;line-height:1.2!important;text-align:center!important;white-space:nowrap!important;overflow:hidden!important}
 #strip>button>div{width:82px!important;height:82px!important;box-sizing:border-box!important;padding:3px!important;border-radius:50%!important;background:conic-gradient(from 20deg,#ffb000,#ff7a00,#ff0069,#d300c5,#ff0069,#ffb000)!important;display:grid!important;place-items:center!important;position:relative!important}
 #strip>button>div>.avatar{width:100%!important;height:100%!important;border:3px solid #fff!important;border-radius:50%!important;object-fit:cover!important}
-#strip>button.mmSeen>div{background:#555b63!important}
+#strip>button.mmSeen>div{background:#fff!important;box-shadow:0 0 0 1px #d7d9e0!important}
 #strip>button.mmOwnStory>div{background:conic-gradient(#ffb000,#ff0069,#d300c5,#ffb000)!important}
 #strip>button.mmOwnStory.mmStoryUploading>div{animation:mmStorySpin .85s linear infinite!important}
 #strip>button>div>em{right:0!important;bottom:0!important}
@@ -4772,12 +4772,12 @@ html[data-theme="day"] body #root main section.box.stories #strip > button {
 
 /* Viewed stories: show a clean black ring after the story has been seen. */
 #root main section.box.stories #strip > button.mmSeen > div {
-  background: #171923 !important;
+  background: #fff !important;
   background-image: none !important;
   padding: 3px !important;
   border: 0 !important;
   outline: 0 !important;
-  box-shadow: none !important;
+  box-shadow: 0 0 0 1px #d7d9e0 !important;
 }
 #root main section.box.stories #strip > button.mmSeen > div > .avatar,
 #root main section.box.stories #strip > button.mmSeen img,
@@ -4820,8 +4820,9 @@ html[data-theme="day"] body #root main section.box.stories #strip > button {
   stroke-width: 2.5px !important;
 }
 #root main section.box.stories #strip > button.mmOwnStory.mmSeen > .mmOwnStoryAvatar {
-  background: #171923 !important;
+  background: #fff !important;
   background-image: none !important;
+  box-shadow: 0 0 0 1px #d7d9e0 !important;
 }
 </style>
 </head>
@@ -4833,6 +4834,7 @@ html[data-theme="day"] body #root main section.box.stories #strip > button {
 
 /* Apply the same black seen ring to the current user's own story. */
 #root main section.box.stories #strip > button.mmOwnStory.mmSeen > div {
-  background: #171923 !important;
+  background: #fff !important;
   background-image: none !important;
+  box-shadow: 0 0 0 1px #d7d9e0 !important;
 }
