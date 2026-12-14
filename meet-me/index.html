@@ -4711,6 +4711,43 @@ html[data-theme="day"] body #root main section.box.stories #strip > button {
   box-shadow: none !important;
 }
 </style>
+
+<style id="meet-me-own-story-plus-fix">
+/* Keep the own-story plus badge fully visible and centered on the avatar edge. */
+#root main section.box.stories #strip > button.mmOwnStory > .mmOwnStoryAvatar {
+  position: relative !important;
+  overflow: visible !important;
+}
+#root main section.box.stories #strip > button.mmOwnStory > .mmOwnStoryAvatar > em {
+  position: absolute !important;
+  right: 2px !important;
+  bottom: 2px !important;
+  z-index: 5 !important;
+  display: grid !important;
+  place-items: center !important;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  border: 2px solid #fff !important;
+  border-radius: 50% !important;
+  background: #1877f2 !important;
+  color: #fff !important;
+  line-height: 1 !important;
+}
+#root main section.box.stories #strip > button.mmOwnStory > .mmOwnStoryAvatar > em svg {
+  display: block !important;
+  width: 14px !important;
+  height: 14px !important;
+  stroke-width: 2.5px !important;
+}
+#root main section.box.stories #strip > button.mmOwnStory.mmSeen > .mmOwnStoryAvatar {
+  background: #171923 !important;
+  background-image: none !important;
+}
+</style>
 </head>
   <body>
     <div id="root"></div>
