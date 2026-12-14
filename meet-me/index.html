@@ -4967,6 +4967,43 @@ html[data-theme="night"] body #root main .stories #strip>button.mmOwnStory .mmOw
   #root main section.box.stories #strip>button>.mmOwnStoryAvatar{width:62px!important;height:62px!important;min-width:62px!important;min-height:62px!important}
 }
 </style>
+
+<style id="meet-me-notification-bell-polish">
+/* Header notification bell: balanced circular button, clear icon and badge. */
+.mmTopTools .tools button[aria-label="Notifications"]{
+  position:relative!important;display:grid!important;place-items:center!important;
+  width:42px!important;height:42px!important;min-width:42px!important;
+  padding:0!important;border:1px solid #e4e5ee!important;border-radius:50%!important;
+  background:#f3f4fa!important;color:#4b4f67!important;
+  box-shadow:0 2px 7px #1719230c!important;transition:background .18s ease,transform .18s ease,border-color .18s ease!important;
+}
+.mmTopTools .tools button[aria-label="Notifications"] svg{
+  display:block!important;width:21px!important;height:21px!important;
+  color:inherit!important;stroke:currentColor!important;stroke-width:1.9!important;
+}
+.mmTopTools .tools button[aria-label="Notifications"]:hover{
+  background:#e9e7ff!important;color:#6944e8!important;border-color:#d6ceff!important;transform:translateY(-1px)!important;
+}
+.mmTopTools .tools button[aria-label="Notifications"] i{
+  position:absolute!important;top:3px!important;right:3px!important;
+  width:10px!important;height:10px!important;border:2px solid #f3f4fa!important;
+  background:#ef4778!important;border-radius:50%!important;
+}
+:root[data-theme="night"] .mmTopTools .tools button[aria-label="Notifications"]{
+  background:#292c42!important;color:#eef0ff!important;border-color:#41465f!important;
+  box-shadow:0 2px 8px #0003!important;
+}
+:root[data-theme="night"] .mmTopTools .tools button[aria-label="Notifications"]:hover{
+  background:#39305d!important;color:#d6caff!important;border-color:#6655a0!important;
+}
+:root[data-theme="night"] .mmTopTools .tools button[aria-label="Notifications"] i{
+  border-color:#292c42!important;background:#ff668e!important;
+}
+@media(max-width:520px){
+ .mmTopTools .tools button[aria-label="Notifications"]{width:38px!important;height:38px!important;min-width:38px!important}
+ .mmTopTools .tools button[aria-label="Notifications"] svg{width:19px!important;height:19px!important}
+}
+</style>
 </head>
   <body>
     <div id="root"></div>
