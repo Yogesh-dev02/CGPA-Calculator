@@ -4,8 +4,9 @@ import {createClient} from "npm:@supabase/supabase-js@2"
 import webpush from "npm:web-push@3.6.7"
 const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}})
 const origin="https://yogesh-dev02.github.io"
+const allowed=[origin,...(Deno.env.get("MEET_WEB_ORIGINS")||"").split(",").map(x=>x.trim()).filter(Boolean)]
 const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization, apikey, x-client-info, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store"}
-const reply=(data:object,status=200)=>Response.json(data,{headers,status})
+
 function valid(endpoint:string){
  if(typeof endpoint!=="string"||endpoint.length>2048)return false
  try{
@@ -24,7 +25,11 @@ async function send(endpoint:string,keys:{publicKey:string,privateKey:string}){
  else if(!result.ok)throw new Error("Delivery failed")
 }
 Deno.serve(async(req)=>{
- if(req.method==="OPTIONS")return new Response(null,{headers})
+ const requestOrigin=req.headers.get("origin")
+ const responseHeaders={...headers,"Access-Control-Allow-Origin":requestOrigin&&allowed.includes(requestOrigin)?requestOrigin:origin,"Vary":"Origin"}
+ const reply=(data:object,status=200)=>Response.json(data,{headers:responseHeaders,status})
+ if(requestOrigin&&!allowed.includes(requestOrigin))return reply({},403)
+ if(req.method==="OPTIONS")return new Response(null,{headers:responseHeaders})
  if(req.method!=="POST")return reply({},405)
  try{
   const hook=req.headers.get("x-mm-hook")
@@ -63,7 +68,8 @@ Deno.serve(async(req)=>{
   }
   if(body.action!=="add")return reply({},400)
   const {count,error:countErr}=await db.from("mm_push_devices").select("*",{count:"exact",head:true}).eq("member",uid)
-  if(countErr||Number(count)>=10)return reply({},429)
+  if(countErr)return reply({},503)
+  if(Number(count)>=10){const {data}=await db.from("mm_push_devices").select("endpoint").eq("member",uid).eq("endpoint",endpoint).maybeSingle();if(!data)return reply({},429)}
   const {error:writeErr}=await db.from("mm_push_devices").upsert({endpoint,member:uid,touched:new Date().toISOString()})
   return reply({ok:!writeErr},writeErr?503:200)
  }catch{return reply({},500)}
