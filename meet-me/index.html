@@ -5490,6 +5490,7 @@ html body #root main section.box.stories #strip > button.mmOwnStory > div.mmOwnS
   <div class="mmSplashGlow mmSplashGlowOne"></div><div class="mmSplashGlow mmSplashGlowTwo"></div>
   <div class="mmSplashOrbit mmSplashOrbitOne"></div><div class="mmSplashOrbit mmSplashOrbitTwo"></div>
   <div class="mmSplashBrand">
+    <div class="mmSplashRings"><i></i><i></i><i></i></div>
     <div class="mmSplashWordmark" aria-label="MeetMe">Meet<span>Me</span></div>
   </div>
 </div>
@@ -5497,6 +5498,25 @@ html body #root main section.box.stories #strip > button.mmOwnStory > div.mmOwnS
 #meetme-opening-splash{position:fixed;inset:0;z-index:99999;display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 45%,#947cff 0%,#6944ed 48%,#321b9c 100%);color:#fff;opacity:1;visibility:visible;transition:opacity .65s ease,visibility .65s ease}
 #meetme-opening-splash:before,#meetme-opening-splash:after{content:"";position:absolute;width:min(82vw,360px);aspect-ratio:1;border:1px solid #ffffff24;border-radius:50%;animation:mmSplashPulse 2.4s ease-out infinite}
 #meetme-opening-splash:after{animation-delay:1.2s}
+#meetme-opening-splash{isolation:isolate}
+#meetme-opening-splash:before{width:min(68vw,300px);border-width:2px;box-shadow:0 0 28px #e2d8ff55,inset 0 0 24px #e2d8ff22}
+#meetme-opening-splash:after{width:min(92vw,410px);border-color:#ffffff35;box-shadow:0 0 34px #cbbaff55}
+#meetme-opening-splash .mmSplashBrand{min-width:250px;min-height:250px}
+#meetme-opening-splash .mmSplashRings{width:190px;height:190px;border-color:#ffffff9c;box-shadow:0 0 24px #ded4ff55}
+#meetme-opening-splash .mmSplashRings i{border-color:#ffffff55}
+#meetme-opening-splash .mmSplashWordmark{position:relative;z-index:3;font-size:clamp(42px,11vw,58px);font-weight:950;letter-spacing:-2px;color:#fff;text-shadow:0 0 14px #fff,0 0 34px #bdaaff,0 0 64px #a58aff;animation:mmSplashEnter 1s cubic-bezier(.2,.8,.2,1) both,mmSplashTextGlow 1.8s 1s ease-in-out infinite alternate}
+#meetme-opening-splash .mmSplashWordmark span{color:#e3d9ff}
+#meetme-opening-splash .mmSplashGlow{width:340px;height:340px;filter:blur(18px)}
+#meetme-opening-splash .mmSplashOrbit{box-shadow:0 0 22px #d9ceff44}
+#meetme-opening-splash .mmSplashOrbitOne{width:250px;height:250px}
+#meetme-opening-splash .mmSplashOrbitTwo{width:330px;height:330px}
+#meetme-opening-splash .mmSplashGlowOne{animation:mmSplashDrift 3s ease-in-out infinite alternate}
+#meetme-opening-splash .mmSplashGlowTwo{animation:mmSplashDrift 3.8s -1.5s ease-in-out infinite alternate-reverse}
+#meetme-opening-splash .mmSplashBrand:before,#meetme-opening-splash .mmSplashBrand:after{content:"";position:absolute;width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 12px 4px #e4dcff,0 0 28px 8px #bba6ff;animation:mmSplashParticle 2.6s ease-in-out infinite}
+#meetme-opening-splash .mmSplashBrand:before{left:5px;top:45px}
+#meetme-opening-splash .mmSplashBrand:after{right:5px;bottom:45px;animation-delay:1.3s}
+@keyframes mmSplashParticle{0%,100%{transform:translate(0,0) scale(.65);opacity:.35}50%{transform:translate(12px,-18px) scale(1.35);opacity:1}}
+@keyframes mmSplashTextGlow{from{filter:drop-shadow(0 0 5px #fff8)}to{filter:drop-shadow(0 0 22px #fff)}}
 #meetme-opening-splash.mmSplashHide{opacity:0;visibility:hidden;pointer-events:none}
 .mmSplashBrand{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center;padding:24px}
 .mmSplashLogoWrap{position:relative;width:92px;height:92px;display:grid;place-items:center;border-radius:28px;background:linear-gradient(145deg,#fff,#e9e3ff);padding:10px;box-sizing:border-box;box-shadow:0 0 0 8px #ffffff17,0 0 42px #d6caff88,0 18px 50px #24106b77;animation:mmSplashFloat 1.8s ease-in-out infinite,mmSplashGlowPulse 2s ease-in-out infinite}
@@ -5536,7 +5556,7 @@ html body #root main section.box.stories #strip > button.mmOwnStory > div.mmOwnS
  var splash=document.getElementById('meetme-opening-splash');
  if(!splash)return;
  var hidden=false;
- var hide=function(){if(hidden)return;hidden=true;setTimeout(function(){splash.classList.add('mmSplashHide');setTimeout(function(){if(splash.parentNode)splash.parentNode.removeChild(splash)},700)},1900)};
+ var hide=function(){if(hidden)return;hidden=true;setTimeout(function(){splash.classList.add('mmSplashHide');setTimeout(function(){if(splash.parentNode)splash.parentNode.removeChild(splash)},700)},2600)};
  if(document.readyState==='complete')hide();else window.addEventListener('load',hide,{once:true});
  setTimeout(hide,4500);
 })();
