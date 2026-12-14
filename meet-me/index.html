@@ -652,14 +652,14 @@ function mmCalls(uid,demo,db,notice){
    if(!c||ref.current!==c)return
    ref.current=null
    clearTimeout(c.timer);clearTimeout(c.lost);clearInterval(c.ping)
-   if(notify)signal(c,'bye')
-   c.pc?.close();c.stream?.getTracks().forEach(t=>t.stop())
+   if(notify&&!c.backup)signal(c,'bye')
+   release(c)
    if(c.room)setTimeout(()=>Ze.removeChannel(c.room),450)
    render(null);if(msg)notice(msg)
  }
  function timeout(c,ms=42000){
    clearTimeout(c.timer)
-   c.timer=setTimeout(()=>end(c,c.phase==='Connecting…'?'Connection failed. Try another network.':'Call unanswered'),ms)
+   c.timer=setTimeout(()=>c.negotiating?backup(c,'Direct connection timed out'):end(c,c.phase==='Allow access…'?'Allow microphone and camera access to answer.':'Call unanswered'),ms)
  }
  function mediaError(c,e){
    end(c,e.name==='NotAllowedError'?'Allow microphone'+(c.video?' and camera':'')+' access to call.':'Could not start call. Check your devices and connection.')
@@ -667,42 +667,108 @@ function mmCalls(uid,demo,db,notice){
  async function capture(c){
    if(!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){end(c,'Open Meet Me in a browser that supports calling.');return false}
    const stream=await navigator.mediaDevices.getUserMedia({audio:true,video:c.video?{facingMode:'user'}:false})
-   if(c!==ref.current){stream.getTracks().forEach(t=>t.stop());return false}
+   if(c!==ref.current||c.backup){stream.getTracks().forEach(t=>t.stop());return false}
    c.stream=stream;draw(c);return true
  }
- function connection(c){
-   const pc=c.pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]})
-   c.stream.getTracks().forEach(track=>pc.addTrack(track,c.stream))
-   pc.onicecandidate=e=>{if(e.candidate&&ref.current===c)signal(c,'ice',e.candidate.toJSON())}
-   pc.ontrack=e=>{c.other=e.streams[0];draw(c)}
-   pc.onconnectionstatechange=()=>{
-     if(ref.current!==c)return
-     if(pc.connectionState==='connected'){clearTimeout(c.timer);clearTimeout(c.lost);draw(c,'Connected')}
-     if(pc.connectionState==='failed')end(c,'Unable to connect. Try another network.')
-     if(pc.connectionState==='disconnected'){draw(c,'Reconnecting…');clearTimeout(c.lost);c.lost=setTimeout(()=>end(c,'Connection lost'),12000)}
+ function release(c){
+   clearTimeout(c.timer);clearTimeout(c.lost);clearInterval(c.ping);clearInterval(c.retry)
+   const pc=c.pc;c.pc=null
+   if(pc){pc.onconnectionstatechange=pc.oniceconnectionstatechange=pc.ontrack=pc.onicecandidate=null;pc.close()}
+   c.stream?.getTracks().forEach(t=>t.stop())
+   c.other?.getTracks().forEach(t=>t.stop())
+   c.stream=c.other=null;c.tap=false
+   for(const el of [local.current,remote.current])if(el)el.srcObject=null
+ }
+ function backup(c,reason,send=true){
+   if(c!==ref.current||c.backup||!c.id)return
+   if(send)signal(c,'fallback')
+   c.backup=true;release(c);draw(c,reason)
+   crypto.subtle.digest('SHA-256',new TextEncoder().encode('meet-backup-v1:'+c.id+':'+c.token)).then(bytes=>{
+     c.link='https://meet.jit.si/MeetMe'+Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('')+(c.video?'':'#config.startWithVideoMuted=true')
+     draw(c)
+   }).catch(()=>{})
+ }
+ function retry(c){
+   if(c!==ref.current||c.backup||!c.pc||c.phase==='Connected')return
+   const pc=c.pc
+   if(c.incoming&&!pc.remoteDescription){signal(c,'accept');return}
+   const d=pc.localDescription
+   if(d&&(!pc.remoteDescription||c.incoming||!c.peerGotAnswer)){
+      signal(c,d.type,d.toJSON?d.toJSON():{type:d.type,sdp:d.sdp})
    }
+   if(c.candidates.length)signal(c,'paths',c.candidates)
+ }
+ async function candidate(c,data){
+   if(!data?.candidate||c.backup)return
+   if(!c.pc?.remoteDescription){if(c.queue.length<128)c.queue.push(data);return}
+   const k=data.sdpMid+'|'+data.candidate
+   if(c.received.has(k))return
+   c.received.add(k)
+   try{await c.pc.addIceCandidate(data)}catch{c.received.delete(k)}
+ }
+ function connection(c){
+   const pc=c.pc=new RTCPeerConnection({iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}]})
+   c.received=new Set();c.candidates=[]
+   c.stream.getTracks().forEach(track=>pc.addTrack(track,c.stream))
+   pc.onicecandidate=e=>{
+     if(!e.candidate||c.pc!==pc)return
+     const data=e.candidate.toJSON?e.candidate.toJSON():e.candidate
+     if(c.candidates.length<64)c.candidates.push(data)
+     signal(c,'ice',data)
+   }
+   pc.ontrack=e=>{
+     if(c.pc!==pc)return
+     if(!c.other)c.other=e.streams?.[0]||new MediaStream()
+     if(!c.other.getTracks().includes(e.track))c.other.addTrack(e.track)
+     draw(c)
+   }
+   const change=()=>{
+     if(ref.current!==c||c.pc!==pc)return
+     const ice=pc.iceConnectionState,dtls=pc.connectionState
+     if(dtls==='failed'||ice==='failed'){backup(c,'Direct connection failed');return}
+     if(dtls==='disconnected'||ice==='disconnected'){
+       if(!c.lost){draw(c,'Reconnecting…');c.lost=setTimeout(()=>backup(c,'Connection lost'),10000)}
+       return
+     }
+     if(dtls==='connected'||(!dtls&&['connected','completed'].includes(ice))){
+       clearTimeout(c.timer);clearTimeout(c.lost);c.lost=null
+       clearInterval(c.retry);draw(c,'Connected')
+     }
+   }
+   pc.onconnectionstatechange=pc.oniceconnectionstatechange=change
+   c.retry=setInterval(()=>retry(c),1800)
+   c.negotiating=true;timeout(c,21000)
    return pc
  }
  async function receive(c,p){
-   if(ref.current!==c||!p||p.side===c.incoming)return
+   if(ref.current!==c||!p||p.side===c.incoming||c.backup)return
    const {type,data}=p
    if(type==='bye'){end(c,'Call ended',false);return}
+   if(type==='fallback'&&(c.negotiating||(!c.incoming&&c.phase==='Ringing…'))){backup(c,'Direct connection unavailable',false);return}
    if(type==='hello'&&!c.incoming&&!c.pc){signal(c,'ring');draw(c,'Ringing…')}
    if(type==='ring'&&c.incoming&&c.phase==='Checking…'){clearInterval(c.ping);draw(c,'Incoming call')}
-   if(type==='ice'&&data){if(c.pc?.remoteDescription)await c.pc.addIceCandidate(data);else if(c.queue.length<100)c.queue.push(data);return}
-   if(type==='accept'&&!c.incoming&&!c.pc){
-     draw(c,'Connecting…');timeout(c,30000)
+   if(type==='ice'){await candidate(c,data);return}
+   if(type==='paths'&&Array.isArray(data)){for(const v of data.slice(0,64))await candidate(c,v);return}
+   if(type==='received'){c.peerGotAnswer=true;return}
+   if(type==='accept'&&!c.incoming){
+     if(c.pc){retry(c);return}
+     draw(c,'Sending call details…')
      const pc=connection(c);await pc.setLocalDescription(await pc.createOffer())
-     signal(c,'offer',pc.localDescription.toJSON());return
+     retry(c);return
    }
-   if(!c.pc||type!==(c.incoming?'offer':'answer')||data?.type!==type||c.pc.remoteDescription)return
-   await c.pc.setRemoteDescription(data)
-   for(const cand of c.queue.splice(0))await c.pc.addIceCandidate(cand)
-   if(c.incoming){await c.pc.setLocalDescription(await c.pc.createAnswer());signal(c,'answer',c.pc.localDescription.toJSON())}
+   const pc=c.pc
+   if(!pc||type!==(c.incoming?'offer':'answer')||data?.type!==type)return
+   if(pc.remoteDescription){if(c.incoming)retry(c);else signal(c,'received');return}
+   await pc.setRemoteDescription(data)
+   for(const cand of c.queue.splice(0))await candidate(c,cand)
+   if(pc!==c.pc)return
+   draw(c,'Connecting audio'+(c.video?' and video':'')+'…')
+   if(c.incoming){await pc.setLocalDescription(await pc.createAnswer());retry(c)}
+   else signal(c,'received')
  }
  function join(c){
    c.room=Ze.channel('meet-call-'+c.id+'-'+c.token,{config:{broadcast:{ack:true}}})
-   c.room.on('broadcast',{event:'rtc'},({payload})=>receive(c,payload).catch(()=>end(c,'Call connection failed'))).subscribe(status=>{
+   c.room.on('broadcast',{event:'rtc'},({payload})=>{c.inbox=(c.inbox||Promise.resolve()).then(()=>receive(c,payload)).catch(()=>{if(c.negotiating)backup(c,'Could not connect media');else end(c,'Call connection failed')})}).subscribe(status=>{
      if(c!==ref.current)return
      if(status==='SUBSCRIBED'){
        c.ready=true
@@ -727,10 +793,10 @@ function mmCalls(uid,demo,db,notice){
  }
  async function answer(c){
    if(c.phase!=='Incoming call')return
-   draw(c,'Connecting…');timeout(c,30000)
+   draw(c,'Allow access…');timeout(c,45000)
    try{
      if(!await capture(c))return
-     connection(c);signal(c,'accept')
+     connection(c);draw(c,'Waiting for call details…');signal(c,'accept')
    }catch(e){mediaError(c,e)}
  }
  be.useEffect(()=>{
@@ -757,8 +823,8 @@ function mmCalls(uid,demo,db,notice){
    }
  },[db,uid,demo])
  be.useEffect(()=>{
-   for(const [el,stream] of [[local.current,state?.stream],[remote.current,state?.other]]){
-     if(el&&stream&&el.srcObject!==stream){el.srcObject=stream;el.play().catch(()=>{if(el===remote.current&&ref.current){ref.current.tap=true;draw(ref.current)}})}
+   for(const [el,stream] of [[local.current,state?.video&&state?.stream],[remote.current,state?.other]]){
+     if(el&&stream&&el.srcObject!==stream){el.srcObject=stream;el.play().catch(()=>{if(el===remote.current&&ref.current?.other===stream){ref.current.tap=true;draw(ref.current)}})}
    }
  },[state])
  const h=w.createElement,c=ref.current
@@ -770,14 +836,18 @@ function mmCalls(uid,demo,db,notice){
  const btn=(name,act,cls='')=>h('button',{type:'button',onClick:act,className:cls},name)
  return [start,h('section',{className:'mmRTC',role:'dialog','aria-modal':true,'aria-label':'Meet Me call'},
  h('div',null,
- h('video',{ref:remote,autoPlay:true,playsInline:true,className:'far',hidden:!c.video||!c.other}),
- h('video',{ref:local,autoPlay:true,muted:true,playsInline:true,className:'near',hidden:!c.video||!c.stream}),
+ h(c.video?'video':'audio',{ref:remote,autoPlay:true,playsInline:true,className:'far',hidden:c.video&&!c.other}),
+ c.video&&h('video',{ref:local,autoPlay:true,muted:true,playsInline:true,className:'near',hidden:!c.stream}),
  h('div',{className:'callInfo'},h('small',null,c.video?'VIDEO CALL':'VOICE CALL'),h('h2',null,c.person.full_name),h('span',{role:'status'},c.phase)),
- h('div',{className:'callBtns'},c.tap&&btn('Play audio',()=>remote.current.play().then(()=>{c.tap=false;draw(c)}).catch(()=>{})),
+ h('div',{className:'callBtns'},
+ c.backup&&h('div',{className:'mmBackup'},h('p',null,'Both people can open the same backup room on Jitsi Meet. The first person may need to sign in. Only join if you agree to use Jitsi.'),
+ c.link&&h('a',{href:c.link,target:'_blank',rel:'noopener noreferrer',referrerPolicy:'no-referrer'},'Open Jitsi Meet ↗')),
+ c.negotiating&&!c.backup&&btn('Use backup',()=>backup(c,'Backup call')),
+ c.tap&&btn('Play audio',()=>remote.current.play().then(()=>{c.tap=false;draw(c)}).catch(()=>{})),
  c.phase==='Incoming call'&&btn('Answer',()=>answer(c),'yes'),
  c.stream&&btn(c.stream.getAudioTracks()[0]?.enabled?'Mute':'Unmute',()=>toggle('audio')),
  c.video&&c.stream&&btn(c.stream.getVideoTracks()[0]?.enabled?'Camera off':'Camera on',()=>toggle('video')),
- btn(c.phase==='Incoming call'?'Decline':'End call',()=>end(c),'no'))))]
+ btn(c.backup?'Close':c.phase==='Incoming call'?'Decline':'End call',()=>end(c),'no'))))]
 }
 function GS(){const[r,a]=be.useState(null),l=w.useRef(null);async function s(_){const H=new AbortController;l.current=H,a(0);try{return await LS(_,f,a,H.signal)}finally{a(null),l.current=null}}const c=r!==null&&w.createElement("div",{className:"meter",role:"status"},w.createElement("progress",{max:"100",value:r}),w.createElement("div",{className:"row"},"Uploading ",r,"%",w.createElement("button",{type:"button",onClick:()=>l.current?.abort()},"Cancel upload"))),[,h]=be.useState(0);be.useEffect(()=>{let _=setInterval(()=>h(H=>H+1),3e4);return()=>clearInterval(_)},[]);const[f,m]=be.useState(!1),[g,v]=be.useState(Ze?null:"0"),[b,p]=be.useState(()=>Ze?Rh:qS()),[S,R]=be.useState(location.hash.startsWith("#post/")?"Post":"Home"),[j,z]=be.useState(""),[L,q]=be.useState(""),[V,I]=be.useState("For you"),[le,je]=be.useState(""),[J,Q]=be.useState(null),[oe,Ie]=be.useState([]),[yt,Ne]=be.useState(""),[Ke,gn]=be.useState(!1),[jt,He]=be.useState(null),[G,te]=be.useState(location.hash.includes("type=recovery")?"New password":"Sign in"),[re,Ae]=be.useState(0),[ve,Ct]=be.useState("");be.useEffect(()=>{if(!Ze||f)return;let{data:_}=Ze.auth.onAuthStateChange((H,Re)=>{v(Re?.user.id),H==="PASSWORD_RECOVERY"&&te("New password"),Re||p(Rh)});return()=>_.subscription.unsubscribe()},[f]),be.useEffect(()=>{if(!g)return;if(Ae(+localStorage.getItem("seen"+g)||0),f){localStorage.getItem(Ph)||vv(b);return}let _=!0;const H=()=>Sh().then(ze=>{_&&p(ze)}).catch(ze=>Ne(ze.message));H();const Re=Ze.channel("inbox-"+g).on("postgres_changes",{event:"INSERT",schema:"public",table:"mm_activity",filter:"kind=eq.message"},({new:ze})=>{_&&ze.actor!==g&&ze.members.includes(g)&&p(Ee=>Ee.rows.some(ct=>ct.id===ze.id)?Ee:{...Ee,rows:[ze,...Ee.rows]})}).subscribe(),Ye=()=>{document.hidden||H()};document.addEventListener("visibilitychange",Ye);let Lt=setInterval(Ye,S==="Messages"?4500:25e3);return()=>{_=!1,clearInterval(Lt),Ze.removeChannel(Re),document.removeEventListener("visibilitychange",Ye)}},[g,f,S]),be.useEffect(()=>{if(yt){let _=setTimeout(()=>Ne(""),4e3);return()=>clearTimeout(_)}},[yt]),be.useEffect(()=>{let _=H=>{!l.current&&H.key==="Escape"&&z("")};return window.addEventListener("keydown",_),()=>window.removeEventListener("keydown",_)},[]);async function We(_){if(!Ke){gn(!0);try{await _()}catch(H){Ne(H.code==="23505"?"That entry already exists. Choose a different username if editing your profile.":H.name==="QuotaExceededError"?"Demo full. Try a smaller photo or remove a post.":H.message)}finally{gn(!1)}}}function On(_){vv(_),p(_)}async function A(_,H={},Re=null,Ye=null){let Lt={kind:_,actor:g,body:"",members:[],...H};if(f){let ze=Re?b.rows.filter(Ee=>Ee.id!==Re&&Ee.parent!==Re):Ye?b.rows.map(Ee=>Ee.id===Ye?{...Ee,...H}:Ee):[{...Lt,id:crypto.randomUUID(),created_at:new Date().toISOString()},...b.rows];On({...b,rows:ze})}else{let ze=Ze.from("mm_activity");ua(await(Re?ze.delete().eq("id",Re):Ye?ze.update(H).eq("id",Ye):ze.insert(Lt))),p(await Sh())}}const B=b.rows.find(_=>_.kind==="message"&&_.members.join()===oe.join());be.useEffect(()=>{const _=document.querySelector(".chatlog");_&&(_.scrollTop=_.scrollHeight)},[B?.id,oe.join()]);const Z=b.users.find(_=>_.id===g);
 const mmReady=Z&&!mmDefault(Z.username)
@@ -946,7 +1016,7 @@ article.box>p,article.box>p.mmTextOnly{margin-left:14px;margin-right:14px}.mmPee
 @media(max-width:720px){.mmTopTools{gap:8px}.mmFrontBtn{font-size:13px;padding:9px 12px}header .wrap{grid-template-columns:auto minmax(0,1fr) auto}header .search{min-width:0;overflow:hidden}}
 @media(max-width:500px){header .wrap:has(.mmFrontBtn) .brand{font-size:0}header .wrap:has(.mmFrontBtn) .brand svg{margin:0}header .wrap:has(.mmFrontBtn){gap:8px;padding:0 10px}.mmTopTools .mmFrontBtn{padding:9px 10px;gap:4px}}
 @media(max-width:365px){.mmTopTools .mmFrontBtn svg{display:none}.mmFrontBar{gap:4px}.mmFrontBar .mmFrontBtn{padding:8px}}
-</style>
+.mmRTC .mmBackup{width:100%;text-align:center;padding:10px 16px;color:white}.mmBackup p{color:white;line-height:1.5;font-size:14px;margin:0 auto 18px;max-width:360px}.mmBackup a{display:inline-block;background:white;color:#5133ba;padding:12px 17px;border-radius:24px;font-weight:700}.mmRTC .callBtns{max-height:55%;overflow:auto}.mmRTC .far{z-index:0}.mmRTC .near,.mmRTC .callBtns,.mmRTC .callInfo{position:relative;z-index:1}.mmRTC video.near:not([hidden]){position:absolute}</style>
   </head>
   <body>
     <div id="root"></div>
