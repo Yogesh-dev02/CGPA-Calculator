@@ -4336,7 +4336,7 @@ function mmNewPass({notice,id}){
  h('div',{className:'row'},h('button',{type:'button',disabled:busy,onClick:()=>show(false)},'Cancel'),h('button',{className:'primary',disabled:busy},busy?'Verifying…':'Update password')))
 }
 function mmDirectory({rows,online={}}){
- const h=w.createElement,[q,set]=be.useState(''),[tags,setTags]=be.useState({}),[busy,setBusy]=be.useState('')
+ const h=w.createElement,[q,set]=be.useState(''),[tags,setTags]=be.useState({}),[busy,setBusy]=be.useState(''),[self,setSelf]=be.useState('')
  const choices=['Verified','Creator','Business Partner','Collaborator','Moderator','Admin']
  async function load(){
   const {data,error}=await Ze.from('mm_member_tags').select('member,tag')
@@ -4344,7 +4344,7 @@ function mmDirectory({rows,online={}}){
   const next={};for(const row of data||[])(next[row.member]??=[]).push(row.tag)
   setTags(next)
  }
- be.useEffect(()=>{load().catch(()=>{})},[])
+ be.useEffect(()=>{load().catch(()=>{});Ze.auth.getUser().then(({data})=>setSelf(data.user?.id||''))},[])
  async function change(member,tag,add){
   setBusy(member+tag)
   try{
@@ -4354,13 +4354,31 @@ function mmDirectory({rows,online={}}){
   }catch(e){alert(e.message||'Could not update member tag')}
   finally{setBusy('')}
  }
+ async function manage(member,action){
+  const label=action==='delete'?'permanently delete this account':action==='suspend'?'suspend this account':'restore this account'
+  if(!confirm('Are you sure you want to '+label+'?'))return
+  if(action==='delete'&&prompt('This cannot be undone. Type DELETE to confirm:')!=='DELETE')return
+  setBusy(member+'account')
+  try{
+   const {data,error}=await Ze.functions.invoke('mm-owner-member-action',{body:{action,member}})
+   if(error)throw error
+   if(data?.error)throw Error(data.error)
+   alert(action==='delete'?'Account and associated Meet Me records permanently deleted.':'Account '+(action==='suspend'?'suspended.':'restored.'))
+   window.location.reload()
+  }catch(e){alert(e.message||'Account action failed. Please retry.')}
+  finally{setBusy('')}
+ }
  const items=rows.filter(x=>[x.username,x.full_name].join(' ').toLowerCase().includes(q.trim().toLowerCase().replace(/^@/,'')))
  return h('section',{className:'box stack'},h('h3',null,'Registered accounts · '+rows.length),h('input',{type:'search',value:q,placeholder:'Search members',onChange:e=>set(e.target.value)}),
- h('div',{style:{maxHeight:480,overflow:'auto'}},...items.map(x=>h('div',{className:'mmEvent mmAdminMember',key:x.username},
-  h('div',null,h('b',null,x.full_name,(tags[x.id]||[]).includes('Verified')&&h('span',{className:'mmVerifiedTick',title:'Verified account','aria-label':'Verified account'},'✓')),h('small',null,' @'+x.username+' · '+new Date(x.created_at).toLocaleDateString('en-IN')),
-   h('small',{className:'mmAdminOnline'},h('i',{className:online[x.id]?'isOnline':'isOffline'}),online[x.id]?'Online':'Offline')),
-  h('div',{className:'mmAdminTags'},(tags[x.id]||[]).map(tag=>h('button',{type:'button',key:tag,className:'mmMemberTag',disabled:!!busy,onClick:()=>change(x.id,tag,false),title:'Remove '+tag},tag+' ×')),
-   choices.filter(tag=>!(tags[x.id]||[]).includes(tag)).length>0&&h('select',{disabled:!!busy,defaultValue:'', 'aria-label':'Add tag for '+x.username,onChange:e=>{const tag=e.target.value;if(tag)change(x.id,tag,true);e.target.value=''}},h('option',{value:''},'Add tag…'),...choices.filter(tag=>!(tags[x.id]||[]).includes(tag)).map(tag=>h('option',{key:tag,value:tag},tag))))))))
+ h('div',{style:{maxHeight:480,overflow:'auto'}},...items.map(x=>{
+  const suspended=x.banned_until&&new Date(x.banned_until).getTime()>Date.now()
+  return h('div',{className:'mmEvent mmAdminMember',key:x.username},
+   h('div',null,h('b',null,x.full_name,(tags[x.id]||[]).includes('Verified')&&h('span',{className:'mmVerifiedTick',title:'Verified account','aria-label':'Verified account'},'✓')),h('small',null,' @'+x.username+' · '+new Date(x.created_at).toLocaleDateString('en-IN')),
+    h('small',{className:'mmAdminOnline'},h('i',{className:online[x.id]?'isOnline':'isOffline'}),online[x.id]?'Online':'Offline',' · ',suspended?'Suspended':'Active')),
+   h('div',{className:'mmAdminTags'},(tags[x.id]||[]).map(tag=>h('button',{type:'button',key:tag,className:'mmMemberTag',disabled:!!busy,onClick:()=>change(x.id,tag,false),title:'Remove '+tag},tag+' ×')),
+    choices.filter(tag=>!(tags[x.id]||[]).includes(tag)).length>0&&h('select',{disabled:!!busy,defaultValue:'','aria-label':'Add tag for '+x.username,onChange:e=>{const tag=e.target.value;if(tag)change(x.id,tag,true);e.target.value=''}},h('option',{value:''},'Add tag…'),...choices.filter(tag=>!(tags[x.id]||[]).includes(tag)).map(tag=>h('option',{key:tag,value:tag},tag)))),
+   x.id!==self&&h('div',{className:'mmAdminTags'},h('button',{type:'button',className:'mmMemberTag',disabled:!!busy,onClick:()=>manage(x.id,suspended?'restore':'suspend')},busy===x.id+'account'?'Working…':suspended?'Restore account':'Suspend account'),h('button',{type:'button',className:'mmMemberTag',disabled:!!busy,onClick:()=>manage(x.id,'delete'),title:'Permanently delete account'},'Permanently delete')))
+ }))
 }
 function mmAutoClear(uid,page){
  be.useEffect(()=>{
