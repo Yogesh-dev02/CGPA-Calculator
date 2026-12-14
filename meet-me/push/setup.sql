@@ -49,18 +49,31 @@ insert into public.mm_push_settings(id) values(1) on conflict do nothing;
 
 create or replace function public.mm_push_event() returns trigger language plpgsql
 security definer set search_path='' as $$
-declare who uuid[]; pass text; topic text:=new.kind;
+declare who uuid[]; pass text; topic text:=new.kind; sender_name text; preview text; message_data jsonb;
 begin
- if new.kind='message' and new.body like '[MMchat1]{"type":"seen",%' then return new; end if;
+ if new.kind='message' and left(new.body,9)='[MMchat1]' then
+   begin message_data := substring(new.body from 10)::jsonb; exception when others then message_data:=null; end;
+   if message_data->>'type'='seen' then return new; end if;
+ end if;
  if new.kind='block' then
    who := array[new.target::uuid];
  elsif new.kind='message' then
-   if new.body like '[MMchat1]{"type":"call",%' then topic:='call';
-   elsif new.body like '[MMchat1]{"type":"attachment",%' then
+   if message_data->>'type'='call' then topic:='call';
+   elsif message_data->>'type'='attachment' then
      topic:=case when new.body like '%"mime":"audio/%' then 'music' when new.body like '%"mime":"image/%' then 'photo' when new.body like '%"mime":"video/%' then 'video' else 'file' end;
-   elsif new.body like '[MMchat1]{"type":"reaction",%' then topic:='reaction';
+   elsif message_data->>'type'='reaction' then topic:='reaction';
+   elsif message_data->>'type'='reply' then preview:=message_data->>'text';
+   elsif message_data->>'type'='post' then preview:='Shared a post';
+   elsif message_data is not null then preview:='Sent you a message';
+   else preview:=new.body;
    end if;
    select array_agg(v::uuid) into who from jsonb_array_elements_text(to_jsonb(new.members)) as x(v);
+   if topic='message' then
+     select coalesce(nullif(btrim(full_name),''),nullif(username,''),'Someone') into sender_name
+       from public.profiles where id=new.actor;
+     sender_name:=coalesce(sender_name,'Someone');
+     preview:=left(regexp_replace(coalesce(nullif(btrim(preview),''),'Sent you a message'),'[[:space:]]+',' ','g'),140);
+   end if;
  elsif new.kind='follow' then
    who := array[new.target::uuid];
  elsif new.kind in ('comment','like') then
@@ -77,7 +90,7 @@ begin
  perform net.http_post(
    url:='https://tehllubrubzoaopxavfm.supabase.co/functions/v1/meet-push',
    headers:=jsonb_build_object('Content-Type','application/json','x-mm-hook',pass),
-   body:=jsonb_build_object('members',who,'topic',topic),timeout_milliseconds:=20000);
+   body:=jsonb_build_object('members',who,'topic',topic,'sender',sender_name,'preview',preview),timeout_milliseconds:=20000);
  return new;
 exception when others then
  raise warning 'Meet Me push could not be queued (%)',SQLSTATE;
