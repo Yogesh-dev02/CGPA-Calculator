@@ -5483,11 +5483,27 @@ html body #root main section.box.stories #strip > button.mmOwnStory > div.mmOwnS
 .mmAdminTags select{max-width:150px;padding:6px 8px;border:1px solid var(--line,#ddd);border-radius:8px;background:var(--surface,#fff);color:inherit}
 .mmAdminTags button{border:0;cursor:pointer}
 </style>
-<style id="meet-me-verified-blue-tick">.mmVerifiedTick{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-left:6px;width:17px;height:17px;border-radius:50%;background:#1877f2;color:#fff;font-size:12px;font-weight:900;line-height:1;box-shadow:0 0 0 2px var(--surface,#fff)}</style></head>
+<style id="meet-me-verified-blue-tick">.mmVerifiedTick{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-left:6px;width:17px;height:17px;border-radius:50%;background:#1877f2;color:#fff;font-size:12px;font-weight:900;line-height:1;box-shadow:0 0 0 2px var(--surface,#fff)}</style><style id="meetme-vortex-effect">
+#meetme-opening-splash .mmSplashVortex{position:absolute;z-index:1;left:50%;top:43%;width:min(88vw,430px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;opacity:.9;filter:drop-shadow(0 0 24px #a995ff99);animation:mmVortexBreathe 2.6s ease-in-out infinite}
+#meetme-opening-splash .mmSplashVortex:before{content:"";position:absolute;inset:7%;border-radius:50%;background:conic-gradient(from 0deg,transparent 0 9%,#d8ceff 13%,#8f72ff 19%,transparent 28% 39%,#ffffff 44%,#7d5aff 51%,transparent 62% 73%,#c9baff 80%,transparent 91%);-webkit-mask:radial-gradient(circle,transparent 0 34%,#000 39% 43%,transparent 48% 54%,#000 59% 63%,transparent 69%);mask:radial-gradient(circle,transparent 0 34%,#000 39% 43%,transparent 48% 54%,#000 59% 63%,transparent 69%);animation:mmVortexSpin 3.1s linear infinite}
+#meetme-opening-splash .mmSplashVortex:after{content:"";position:absolute;inset:22%;border:1px solid #e7e0ff88;border-radius:50%;box-shadow:0 0 24px #c9baff88,inset 0 0 26px #9c83ff66;transform:rotateX(67deg);animation:mmVortexCore 1.7s ease-in-out infinite alternate}
+#meetme-opening-splash .mmSplashVortex i{position:absolute;left:50%;top:50%;width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 10px 3px #d7caff;animation:mmVortexParticle 2.2s ease-in-out infinite}
+#meetme-opening-splash .mmSplashVortex i:nth-child(1){--vx:-145px;--vy:-35px;animation-delay:-.2s}
+#meetme-opening-splash .mmSplashVortex i:nth-child(2){--vx:128px;--vy:-100px;animation-delay:-.55s}
+#meetme-opening-splash .mmSplashVortex i:nth-child(3){--vx:155px;--vy:68px;animation-delay:-.9s}
+#meetme-opening-splash .mmSplashVortex i:nth-child(4){--vx:-115px;--vy:115px;animation-delay:-1.2s}
+#meetme-opening-splash .mmSplashVortex i:nth-child(5){--vx:-175px;--vy:25px;animation-delay:-1.5s}
+#meetme-opening-splash .mmSplashVortex i:nth-child(6){--vx:42px;--vy:-170px;animation-delay:-1.8s}
+@keyframes mmVortexSpin{to{transform:rotate(360deg)}}
+@keyframes mmVortexBreathe{0%,100%{scale:.92;opacity:.65}50%{scale:1.06;opacity:1}}
+@keyframes mmVortexCore{from{transform:rotateX(67deg) rotateZ(0deg) scale(.88)}to{transform:rotateX(67deg) rotateZ(28deg) scale(1.08)}}
+@keyframes mmVortexParticle{0%,100%{transform:translate(0,0) scale(.5);opacity:.25}50%{transform:translate(var(--vx),var(--vy)) scale(1.25);opacity:1}}
+@media(prefers-reduced-motion:reduce){#meetme-opening-splash .mmSplashVortex,#meetme-opening-splash .mmSplashVortex:before,#meetme-opening-splash .mmSplashVortex:after,#meetme-opening-splash .mmSplashVortex i{animation:none!important}}
+</style></head>
   <body>
 
 <div id="meetme-opening-splash" aria-label="Meet Me loading" role="status">
-  <div class="mmSplashGlow mmSplashGlowOne"></div><div class="mmSplashGlow mmSplashGlowTwo"></div>
+  <div class="mmSplashGlow mmSplashGlowOne"></div><div class="mmSplashGlow mmSplashGlowTwo"></div><div class="mmSplashVortex" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <div class="mmSplashOrbit mmSplashOrbitOne"></div><div class="mmSplashOrbit mmSplashOrbitTwo"></div>
   <div class="mmSplashBrand">
     <div class="mmSplashRings"><i></i><i></i><i></i></div>
