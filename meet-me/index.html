@@ -338,7 +338,7 @@ function mmVideoRecorder({choose,busy,notice}){
 }
 function mmCamera({file,choose,busy,notice,trigger}){
  const h=w.createElement,video=w.useRef(null),stream=w.useRef(null),rev=w.useRef(0),dialog=w.useRef(null),canvas=w.useRef(null),source=w.useRef(null),input=w.useRef(null)
- const swipe=w.useRef(null),clock=w.useRef(null),rail=w.useRef(null),photos=w.useRef({}),gallery=w.useRef(null),holdRecorder=w.useRef(null),holdAudio=w.useRef(null),holdChunks=w.useRef([]),holdStarted=w.useRef(false),holdIgnoreClick=w.useRef(false),holdLimit=w.useRef(null)
+ const swipe=w.useRef(null),clock=w.useRef(null),rail=w.useRef(null),photos=w.useRef({}),gallery=w.useRef(null),holdRecorder=w.useRef(null),holdAudio=w.useRef(null),holdChunks=w.useRef([]),holdStarted=w.useRef(false),holdIgnoreClick=w.useRef(false),holdLimit=w.useRef(null),holdDelay=w.useRef(null)
  const [mode,setMode]=be.useState(''),[facing,face]=be.useState('user'),[filter,setFilter]=be.useState('Original'),[preview,show]=be.useState(''),[error,fail]=be.useState('')
  const [amount,strength]=be.useState(100),[delay,timer]=be.useState(0),[count,tick]=be.useState(0),[grid,lines]=be.useState(false),[before,compare]=be.useState(false),[holdRecording,setHoldRecording]=be.useState(false)
  const names=Object.keys(mmLooks),live=mode==='live',editing=mode==='edit',active=live||editing,fx=mmFx(filter,before?0:amount)
@@ -497,7 +497,7 @@ function mmCamera({file,choose,busy,notice,trigger}){
  h('div',{ref:rail,className:'lensRail'},names.map(k=>btn(k,()=>select(k),'lensOption',h(w.Fragment,null,h('i',null,h('canvas',{ref:el=>{photos.current[k]=el},width:96,height:96,style:{filter:mmFx(k),transform:live&&facing==='user'?'scaleX(-1)':'none'}})),h('span',null,k)),{'aria-pressed':filter===k}))),
  live?h('div',{className:'lensFoot'},
  btn('Gallery',()=>gallery.current.click(),'lensIcon',dmIcon('library',24),{disabled:!!count||holdRecording}),
- h('button',{type:'button',className:'lensSnap'+(holdRecording?' isRecording':''),disabled:!!count||busy,'aria-label':holdRecording?'Recording video, release to stop':'Tap for photo or hold to record video',title:'Tap for photo · Hold for video',onPointerDown:e=>{if(e.button!==undefined&&e.button!==0)return;e.preventDefault();startHoldVideo()},onPointerUp:e=>{if(holdStarted.current){e.preventDefault();stopHoldVideo()}},onPointerCancel:stopHoldVideo,onContextMenu:e=>e.preventDefault(),onClick:()=>{if(holdIgnoreClick.current){holdIgnoreClick.current=false;return}capture()}},h('i')),
+ h('button',{type:'button',className:'lensSnap'+(holdRecording?' isRecording':''),disabled:!!count||busy,'aria-label':holdRecording?'Recording video, release to stop':'Tap for photo or hold to record video',title:'Tap for photo · Hold for video',onPointerDown:e=>{if(e.button!==undefined&&e.button!==0)return;e.preventDefault();clearTimeout(holdDelay.current);holdDelay.current=setTimeout(()=>{holdDelay.current=null;startHoldVideo()},260)},onPointerUp:e=>{if(holdDelay.current!==null){clearTimeout(holdDelay.current);holdDelay.current=null;return}if(holdStarted.current){e.preventDefault();stopHoldVideo()}},onPointerCancel:()=>{clearTimeout(holdDelay.current);holdDelay.current=null;if(holdStarted.current)stopHoldVideo()},onContextMenu:e=>e.preventDefault(),onClick:()=>{if(holdIgnoreClick.current){holdIgnoreClick.current=false;return}capture()}},h('i')),
  btn('Switch camera',flip,'lensIcon',dmIcon('flip',26),{disabled:!!count||holdRecording})):
  h('div',{className:'lensFoot'},btn('Retake',()=>openCamera(facing),'lensRetake'),btn('Use photo',save,'primary'))))))
 }
