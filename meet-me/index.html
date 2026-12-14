@@ -501,7 +501,7 @@ function mmAlerts({id,demo,silent=false}){
      if(!alive||lock.current||mode&&!mmAlertMode(id))return
      cache.current=value
      if(mode==='push'&&!value.sub){set('background');localStorage.setItem('meetAlerts',JSON.stringify({id,mode:'background'}))}
-     if(mode&&mmAlertMode(id)&&Notification.permission==='granted'&&(!silent||mode!=='push'||!value.sub))enable()
+     if(mode&&mmAlertMode(id)&&Notification.permission==='granted'&&(!silent||mode!=='push'||!value.sub||Date.now()-Number(localStorage.getItem('mmChecked:'+id)||0)>3600000))enable()
    }).catch(e=>{if(alive&&!lock.current&&mode!=='push')explain(e.message)})
    return()=>{alive=false}
  },[id,problem])
@@ -521,7 +521,7 @@ function mmAlerts({id,demo,silent=false}){
      entry.sub=sub
      const result=await mmAlertApi({action:'add',endpoint:sub.endpoint,keys:sub.toJSON().keys})
      if(!result.ok)throw Error('Could not save this device. Retry push.')
-     localStorage.setItem('meetAlerts',JSON.stringify({id,mode:'push'}));set('push')
+     localStorage.setItem('meetAlerts',JSON.stringify({id,mode:'push'}));localStorage.setItem('mmChecked:'+id,String(Date.now()));set('push')
    }catch(e){
      if(Notification.permission==='granted'){
        localStorage.setItem('meetAlerts',JSON.stringify({id,mode:'background'}));set('background')
@@ -530,15 +530,89 @@ function mmAlerts({id,demo,silent=false}){
      explain(({NotAllowedError:'Allow notifications for this site, then tap Retry push.',AbortError:'Browser push registration failed. Check network and browser notification settings, then retry.',InvalidStateError:'Push subscription changed. Tap Retry push to reconnect.'})[e.name]||e.message||'Unable to register this device.')
    }finally{lock.current=false;wait(false)}
  }
+ const timer=w.useRef(null),lastTest=w.useRef(0),[stamp,timestamp]=be.useState(0)
+ be.useEffect(()=>{
+  if(silent||problem||!navigator.serviceWorker)return
+  let alive=true
+  function check(r){
+   if(!alive||r?.type!=='meet-push-result'||!Number.isFinite(r.time))return
+   if(r.shown)timestamp(t=>Math.max(t,r.time))
+   if(r.test&&lastTest.current&&r.time>=lastTest.current){
+    clearTimeout(timer.current)
+    explain(r.shown?'Push reached this browser. If no banner appeared, check notification banners and Do Not Disturb in system settings.':'Push reached this browser, but it could not display the alert. Check site and system permissions.')
+   }
+  }
+  function received(e){if(e.origin===location.origin)check(e.data)}
+  navigator.serviceWorker.addEventListener('message',received)
+  async function read(){
+   try{
+    const c=await caches.open('meet-delivery-v1')
+    for(const path of ['__mm_test','__mm_push']){
+      const hit=await c.match(new URL('./'+path,location.href).href)
+      if(hit)check(await hit.json())
+    }
+   }catch{}
+  }
+  read();document.addEventListener('visibilitychange',read)
+  return()=>{alive=false;clearTimeout(timer.current);navigator.serviceWorker.removeEventListener('message',received);document.removeEventListener('visibilitychange',read)}
+ },[id,silent,problem])
+ async function testPush(){
+  if(lock.current)return
+  lock.current=true;wait(true);clearTimeout(timer.current);explain('Sending a test to this browser…')
+  try{
+   const reg=await navigator.serviceWorker.ready
+   const sub=await reg.pushManager.getSubscription()
+   if(!sub)throw Error('No subscription. Choose Reconnect to register this browser.')
+   lastTest.current=Date.now()
+   const result=await mmAlertApi({action:'test',endpoint:sub.endpoint})
+   if(!result.ok)throw Error('The server rejected this test. Reconnect this browser.')
+   explain(old=>old.startsWith('Push reached')?old:'Provider accepted the test. Waiting for this browser…')
+   timer.current=setTimeout(()=>explain(old=>old.startsWith('Provider accepted')?'No browser receipt yet. Choose Reconnect and repeat Test push.':old),16000)
+  }catch(e){explain(e.message||'Could not send the test. Choose Reconnect.')}
+  finally{lock.current=false;wait(false)}
+ }
+ async function localTest(){
+  clearTimeout(timer.current)
+  try{
+   const reg=await navigator.serviceWorker.ready
+   await reg.showNotification('Meet Me · Local test',{body:'This checks notification permissions on this device.',icon:'./meet-192.png',tag:'meet-me-test-local',requireInteraction:true})
+   explain('Local alert requested. If invisible, enable banners for Chrome in system settings and turn off Do Not Disturb.')
+  }catch{explain('This browser could not show the alert. Allow notifications for this site.')}
+ }
+ async function reconnect(){
+  if(lock.current)return
+  lock.current=true;wait(true);clearTimeout(timer.current);explain('Reconnecting this browser…')
+  try{
+   const reg=await navigator.serviceWorker.ready
+   const old=await reg.pushManager.getSubscription()
+   if(old){
+    const endpoint=old.endpoint
+    if(!await old.unsubscribe()&&await reg.pushManager.getSubscription())throw Error('Could not refresh this subscription.')
+    await mmAlertApi({action:'remove',endpoint}).catch(()=>{})
+   }
+   cache.current=null;lastTest.current=0
+   localStorage.setItem('meetAlerts',JSON.stringify({id,mode:'background'}));set('background')
+  }catch(e){explain(e.message);lock.current=false;wait(false);return}
+  lock.current=false;await enable()
+ }
  if(silent)return null
  const button=(name,fn,cls='soft')=>h('button',{key:name,type:'button',className:cls,onClick:fn,disabled:pending},name)
+ if(!demo&&navigator.userAgent.includes('MeetMeAndroid/'))return h('div',{className:'mmAlerts'},h('b',null,'Phone notifications'),
+ h('small',null,'This APK uses Chrome for alerts while the app is closed. Open the link in Chrome, sign in to the same account and tap Enable notifications. Stay signed in to Meet Me there for alerts.'),
+ h('a',{href:'https://meetme-community.pages.dev/#notifications',className:'primary',style:{textDecoration:'none',textAlign:'center',padding:12,borderRadius:16}},'Open notification setup in browser'),
+ h('small',null,'Alerts appear under Chrome. Allow Chrome notifications on your lock screen.'))
  return h('div',{className:'mmAlerts'},h('b',null,'Device notifications'),
- h('small',{role:'status'},problem||(mode==='push'?'Device registered. Allow lock screen alerts in your device settings.':mode==='background'?'Background alerts only. Reconnect this device for closed-app alerts.':'Get lock screen alerts for messages and calls. Private message text stays hidden.')),
+ h('small',{role:'status'},problem||(mode==='push'?'Registered on '+location.hostname+'. Run both tests on this device.':mode==='background'?'Only background alerts are active. Reconnect for push notifications.':'Enable alerts on this device for messages and calls. Message text stays private.')),
+ !problem&&mode==='push'&&h('small',null,stamp?'Last browser alert · '+new Date(stamp).toLocaleString():'No browser receipt recorded yet.'),
  info&&h('small',{role:'status'},info),
- !silent&&h('small',null,'Enable alerts once on each device for this website. Check system notification settings and Focus mode if alerts are silent.'),
- h('div',{className:'mmLensRow'},!problem&&mode!=='push'&&button(pending?'Please wait…':mode?'Retry push':'Enable notifications',enable,'primary'),
- mode&&button('Turn off',async()=>{wait(true);await mmAlertOff(id);cache.current=null;set('');explain('');wait(false)}),
- mode&&!problem&&button(mode==='push'?'Test push':'Test local alert',async()=>{try{if(mode==='push'){const registration=await navigator.serviceWorker.ready;const sub=await registration.pushManager.getSubscription();if(!sub)throw Error();const result=await mmAlertApi({action:'test',endpoint:sub.endpoint});if(!result.ok)throw Error();explain('Test sent to this device.');return}const reg=await navigator.serviceWorker.ready;await reg.showNotification('Meet Me',{body:'Test notification on this device.',icon:'./meet-192.png',tag:'meet-me-activity'})}catch(e){if(mode==='push'){cache.current=null;set('background');localStorage.setItem('meetAlerts',JSON.stringify({id,mode:'background'}))}explain(mode==='push'?(e.message||'Retry push to restore your subscription.'):'Could not show the test notification.')}})))
+ problem&&window.Notification?.permission==='denied'&&h('small',null,'In Chrome, open site settings next to the address, allow Notifications, then reload.'),
+ h('div',{className:'mmLensRow'},
+ !problem&&mode!=='push'&&button(pending?'Connecting…':mode?'Retry push':'Enable notifications',enable,'primary'),
+ mode==='push'&&!problem&&button('Test push',testPush,'primary'),
+ mode&&!problem&&button('Test local alert',localTest),
+ mode&&!problem&&button('Reconnect',reconnect),
+ mode&&button('Turn off',async()=>{wait(true);clearTimeout(timer.current);await mmAlertOff(id);cache.current=null;set('');explain('');wait(false)})),
+ !problem&&h('small',null,'For lock screen alerts, allow notifications for your browser in system settings. Test local alert checks this device. Test push checks the server connection.'))
 }
 function mmPicked(e,photo,choose,notice){
  let f=e.target.files[0]
@@ -4178,7 +4252,7 @@ function mmAutoClear(uid,page){
    if(document.hidden)return
    navigator.serviceWorker?.getRegistration('./').then(async reg=>{
     if(!reg?.getNotifications)return
-    for(const note of await reg.getNotifications())if(note.tag?.startsWith('meet-me-'))note.close()
+    for(const note of await reg.getNotifications())if(note.tag?.startsWith('meet-me-')&&!note.tag.startsWith('meet-me-test')&&(Date.now()-note.timestamp>86400000||page==='Notifications'||(page==='Messages'&&note.data?.path==='#messages')))note.close()
    }).catch(()=>{})
   }
   clear();document.addEventListener('visibilitychange',clear)
