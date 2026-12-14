@@ -4378,7 +4378,7 @@ function mmDirectory({rows,online={}}){
    h('div',{className:'mmAdminTags'},(tags[x.id]||[]).map(tag=>h('button',{type:'button',key:tag,className:'mmMemberTag',disabled:!!busy,onClick:()=>change(x.id,tag,false),title:'Remove '+tag},tag+' ×')),
     choices.filter(tag=>!(tags[x.id]||[]).includes(tag)).length>0&&h('select',{disabled:!!busy,defaultValue:'','aria-label':'Add tag for '+x.username,onChange:e=>{const tag=e.target.value;if(tag)change(x.id,tag,true);e.target.value=''}},h('option',{value:''},'Add tag…'),...choices.filter(tag=>!(tags[x.id]||[]).includes(tag)).map(tag=>h('option',{key:tag,value:tag},tag)))),
    x.id!==self&&h('div',{className:'mmAdminTags'},h('button',{type:'button',className:'mmMemberTag',disabled:!!busy,onClick:()=>manage(x.id,suspended?'restore':'suspend')},busy===x.id+'account'?'Working…':suspended?'Restore account':'Suspend account'),h('button',{type:'button',className:'mmMemberTag',disabled:!!busy,onClick:()=>manage(x.id,'delete'),title:'Permanently delete account'},'Permanently delete')))
- }))
+ })))
 }
 function mmAutoClear(uid,page){
  be.useEffect(()=>{
