@@ -4675,3 +4675,27 @@ nav button[aria-label=Profile]>.avatar{display:grid!important;box-shadow:0 0 0 1
     <div id="root"></div>
   </body>
 </html>
+
+<style id="meet-me-stories-light-override">
+/* Force the Stories card to stay light even when the app uses night theme. */
+html[data-theme="night"] body #root main section.box.stories,
+html[data-theme="night"] body #root main .stories,
+html[data-theme="day"] body #root main section.box.stories,
+html[data-theme="day"] body #root main .stories {
+  background: #fff !important;
+  background-color: #fff !important;
+  color: #171923 !important;
+  border-color: #ececf2 !important;
+  box-shadow: none !important;
+}
+html[data-theme="night"] body #root main section.box.stories #strip,
+html[data-theme="day"] body #root main section.box.stories #strip {
+  background: #fff !important;
+  color: #171923 !important;
+}
+html[data-theme="night"] body #root main section.box.stories #strip > button,
+html[data-theme="day"] body #root main section.box.stories #strip > button {
+  color: #171923 !important;
+  background: transparent !important;
+}
+</style>
