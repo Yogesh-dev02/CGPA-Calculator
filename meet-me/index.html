@@ -5874,5 +5874,62 @@ article.box .actions button[aria-label="Share"]:hover{transform:translateY(-2px)
 @media(prefers-reduced-motion:reduce){
  .mmSnapDock>button:nth-child(-n+3) .mmDockLabel:before{animation:none!important}
 }
-</style></body>
+</style>
+<style id="meet-me-bottom-vortex-nav">
+/* Visible vortex treatment for Connect, Share and Discover in the mobile dock */
+@media(max-width:720px){
+ .mmSnapDock>button[aria-label="Messages"],
+ .mmSnapDock>button[aria-label="Create post"],
+ .mmSnapDock>button[aria-label="Explore"]{
+   position:relative!important;isolation:isolate;overflow:visible!important;
+ }
+ .mmSnapDock>button[aria-label="Messages"]::before,
+ .mmSnapDock>button[aria-label="Create post"]::before,
+ .mmSnapDock>button[aria-label="Explore"]::before{
+   content:"";position:absolute;z-index:-1;left:50%;top:4px;width:39px;height:39px;
+   border-radius:50%;transform:translateX(-50%);
+   background:conic-gradient(from 0deg,transparent 0 12%,#a78bfa 18%,#6d48ff 26%,transparent 35% 48%,#d8ccff 54%,#825cff 64%,transparent 76% 88%,#b9a5ff 95%,transparent);
+   -webkit-mask:radial-gradient(circle,transparent 54%,#000 59% 66%,transparent 72%);
+   mask:radial-gradient(circle,transparent 54%,#000 59% 66%,transparent 72%);
+   opacity:.78;filter:drop-shadow(0 0 5px #8b5cf6aa);
+   animation:mmDockVortexSpin 2.8s linear infinite;
+   pointer-events:none;
+ }
+ .mmSnapDock>button[aria-label="Messages"]::after,
+ .mmSnapDock>button[aria-label="Create post"]::after,
+ .mmSnapDock>button[aria-label="Explore"]::after{
+   content:"";position:absolute;z-index:-1;left:50%;top:8px;width:29px;height:29px;
+   border:1px solid #a78bfa88;border-radius:50%;transform:translateX(-50%) rotateX(62deg);
+   box-shadow:0 0 10px #8b5cf655,inset 0 0 8px #8b5cf633;
+   animation:mmDockVortexPulse 1.8s ease-in-out infinite alternate;
+   pointer-events:none;
+ }
+ .mmSnapDock>button[aria-label="Messages"] .mmDockLabel,
+ .mmSnapDock>button[aria-label="Create post"] .mmDockLabel,
+ .mmSnapDock>button[aria-label="Explore"] .mmDockLabel{
+   text-shadow:0 0 7px #9b7bff66;transition:color .2s,text-shadow .2s;
+ }
+ .mmSnapDock>button[aria-label="Messages"].active::before,
+ .mmSnapDock>button[aria-label="Create post"].active::before,
+ .mmSnapDock>button[aria-label="Explore"].active::before{opacity:1;animation-duration:1.35s}
+ .mmSnapDock>button[aria-label="Messages"].active .mmDockLabel,
+ .mmSnapDock>button[aria-label="Create post"].active .mmDockLabel,
+ .mmSnapDock>button[aria-label="Explore"].active .mmDockLabel{color:#7045ef;text-shadow:0 0 9px #9b7bff99}
+ [data-theme=night] .mmSnapDock>button[aria-label="Messages"].active .mmDockLabel,
+ [data-theme=night] .mmSnapDock>button[aria-label="Create post"].active .mmDockLabel,
+ [data-theme=night] .mmSnapDock>button[aria-label="Explore"].active .mmDockLabel{color:#d0c2ff}
+}
+@keyframes mmDockVortexSpin{to{transform:translateX(-50%) rotate(360deg)}}
+@keyframes mmDockVortexPulse{from{opacity:.35;scale:.88}to{opacity:.95;scale:1.12}}
+@media(prefers-reduced-motion:reduce){
+ .mmSnapDock>button[aria-label="Messages"]::before,
+ .mmSnapDock>button[aria-label="Create post"]::before,
+ .mmSnapDock>button[aria-label="Explore"]::before,
+ .mmSnapDock>button[aria-label="Messages"]::after,
+ .mmSnapDock>button[aria-label="Create post"]::after,
+ .mmSnapDock>button[aria-label="Explore"]::after{animation:none!important}
+}
+</style>
+
+</body>
 </html>
