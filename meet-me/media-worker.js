@@ -80,11 +80,14 @@
 })();
 
 self.addEventListener('push',event=>{
- let topic='activity'
- try{topic=event.data?.json()?.topic||'activity'}catch{}
+ let payload={}
+ try{payload=event.data?.json()||{}}catch{}
+ const topic=payload.topic||'activity'
  const labels={test:'Push notifications are working on this device.',message:'New message',photo:'New photo in Messages',music:'New song in Messages',file:'New file in Messages',video:'New video in Messages',call:'Tap to open your call in Messages.',reaction:'New message reaction',like:'Someone liked your post',comment:'New comment on your post',follow:'You have a new follower',block:'Account privacy update'}
  const path=['message','photo','music','file','video','call','reaction'].includes(topic)?'#messages':'#notifications'
- const body=Object.prototype.hasOwnProperty.call(labels,topic)?labels[topic]:'You have new activity. Tap to view.'
+ const sender=typeof payload.sender==='string'?payload.sender.slice(0,60):''
+ const preview=typeof payload.preview==='string'?payload.preview.replace(/[\\r\\n]+/g,' ').trim().slice(0,140):''
+ const body=topic==='message'?(preview?(sender?sender+': ':'')+preview:(sender?sender+' sent you a message':'New message')):(Object.prototype.hasOwnProperty.call(labels,topic)?labels[topic]:'You have new activity. Tap to view.')
  event.waitUntil((async()=>{
  const test=topic==='test',call=topic==='call'
  const tag=test?'meet-me-test-'+Date.now():call?'meet-me-ring':'meet-me-'+(path==='#messages'?'message':'activity')
