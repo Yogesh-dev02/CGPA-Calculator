@@ -13,6 +13,20 @@ public class MainActivity extends Activity {
     private static final int PICK = 9;
     private ValueCallback<Uri[]> result;
     private WebView web;
+    private PermissionRequest request;
+    private String[] allowed;
+    private boolean inApp(){
+        return web.getUrl()!=null && trusted(Uri.parse(web.getUrl()));
+    }
+    @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){
+        super.onRequestPermissionsResult(code,permissions,grants);
+        if(code!=42 || request==null)return;
+        PermissionRequest pending=request;
+        request=null;
+        boolean ok=inApp() && grants.length==allowed.length;
+        for(int grant:grants)ok &= grant==android.content.pm.PackageManager.PERMISSION_GRANTED;
+        if(ok)pending.grant(allowed);else pending.deny();
+    }
     private ProgressBar loading;
     private Button retry;
     private boolean trusted(Uri url) {
@@ -31,6 +45,8 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         WebSettings prefs = web.getSettings();
         prefs.setJavaScriptEnabled(true);
+        prefs.setUserAgentString(prefs.getUserAgentString()+" MeetMeAndroid/1.1");
+        prefs.setMediaPlaybackRequiresUserGesture(false);
         prefs.setDomStorageEnabled(true);
         prefs.setAllowFileAccess(false);
         prefs.setAllowContentAccess(false);
@@ -49,6 +65,14 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest req){
                 Uri url=req.getUrl();
                 if(trusted(url))return false;
+                if(req.isForMainFrame() && req.hasGesture() && inApp() && "meetmeshare".equals(url.getScheme()) && "send".equals(url.getHost())){
+                    String link=url.getQueryParameter("url");
+                    if(link!=null && link.startsWith(HOME) && trusted(Uri.parse(link))){
+                        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
+                            .setType("text/plain").putExtra(Intent.EXTRA_TEXT,link),"Share Meet Me"));
+                    }
+                    return true;
+                }
                 if(req.isForMainFrame() && req.hasGesture() && "https".equals(url.getScheme())){
                     try{startActivity(new Intent(Intent.ACTION_VIEW,url));}
                     catch(ActivityNotFoundException ignored){}
@@ -67,6 +91,23 @@ public class MainActivity extends Activity {
             }
         });
         web.setWebChromeClient(new WebChromeClient(){
+            @Override public void onPermissionRequest(PermissionRequest req){
+                if(!inApp() || !Uri.parse(HOME).getAuthority().equals(req.getOrigin().getAuthority())
+                    || !"https".equals(req.getOrigin().getScheme()) || request!=null){req.deny();return;}
+                String[] resources=req.getResources();
+                String[] permissions=new String[resources.length];
+                for(int i=0;i<resources.length;i++){
+                    if(PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resources[i]))permissions[i]=android.Manifest.permission.RECORD_AUDIO;
+                    else if(PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resources[i]))permissions[i]=android.Manifest.permission.CAMERA;
+                    else {req.deny();return;}
+                }
+                request=req;
+                allowed=resources;
+                requestPermissions(permissions,42);
+            }
+            @Override public void onPermissionRequestCanceled(PermissionRequest req){
+                if(request==req)request=null;
+            }
             @Override public void onProgressChanged(WebView v,int p){
                 loading.setProgress(p);
                 loading.setVisibility(p>=100?View.GONE:View.VISIBLE);
