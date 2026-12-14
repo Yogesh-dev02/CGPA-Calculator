@@ -4693,6 +4693,15 @@ html[data-theme="day"] body #root main section.box.stories #strip > button {
   color: #171923 !important;
   background: transparent !important;
 }
+
+/* Viewed stories: remove the gradient ring completely. */
+#root main section.box.stories #strip > button.mmSeen > div {
+  background: transparent !important;
+  padding: 0 !important;
+}
+#root main section.box.stories #strip > button.mmSeen > div > .avatar {
+  border: 0 !important;
+}
 </style>
 </head>
   <body>
