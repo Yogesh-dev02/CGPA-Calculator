@@ -86,11 +86,22 @@ self.addEventListener('push',event=>{
  const path=['message','photo','music','file','video','call','reaction'].includes(topic)?'#messages':'#notifications'
  const body=Object.prototype.hasOwnProperty.call(labels,topic)?labels[topic]:'You have new activity. Tap to view.'
  event.waitUntil((async()=>{
- const visible=await self.clients.matchAll({type:'window',includeUncontrolled:true})
- const quiet=topic!=='test'&&visible.some(win=>win.visibilityState==='visible'&&win.focused&&win.url.startsWith(self.registration.scope))
- await self.registration.showNotification(topic==='call'?'Meet Me · Incoming call':'Meet Me',{
-   body,icon:'./meet-192.png',badge:'./meet-192.png',tag:topic==='call'?'meet-me-ring':'meet-me-latest',renotify:!quiet,silent:quiet,...(!quiet?{vibrate:topic==='call'?[400,180,400,180,400]:[160,80,160]}:{}),data:{path}
- })})())
+ const test=topic==='test',call=topic==='call'
+ const tag=test?'meet-me-test-'+Date.now():call?'meet-me-ring':'meet-me-'+(path==='#messages'?'message':'activity')
+ const title=test?'Meet Me · Push test':call?'Meet Me · Incoming call':'Meet Me'
+ const options={body:test?'This browser received the server test.':body,tag,renotify:true,icon:'./meet-192.png',badge:'./meet-192.png',data:{path},requireInteraction:test||call,vibrate:call?[400,180,400,180,400]:[160,80,160]}
+ let shown=false
+ try{
+  try{await self.registration.showNotification(title,options)}
+  catch{await self.registration.showNotification(title,{body:options.body,tag,data:{path}})}
+  shown=true
+ }finally{
+  const receipt={type:'meet-push-result',time:Date.now(),test,shown}
+  const save=async()=>{const cache=await caches.open('meet-delivery-v1');await cache.put(new URL(test?'__mm_test':'__mm_push',self.registration.scope).href,new Response(JSON.stringify(receipt)))}
+  const notify=async()=>{const tabs=await self.clients.matchAll({type:'window',includeUncontrolled:true});for(const tab of tabs)if(tab.url.startsWith(self.registration.scope))tab.postMessage(receipt)}
+  await Promise.allSettled([save(),notify()])
+ }
+ })())
 })
 self.addEventListener('notificationclick',event=>{
  event.notification.close()
