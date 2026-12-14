@@ -5068,3 +5068,51 @@ html[data-theme="night"] body #root main .stories #strip>button.mmOwnStory .mmOw
   background-image: none !important;
   box-shadow: 0 0 0 1px #d7d9e0 !important;
 }
+
+<style id="meet-me-story-avatar-final-size">
+/* Final override: compact story avatar with a thin, even ring. */
+#root main section.box.stories #strip > button > div,
+#root main section.box.stories #strip > button > .mmOwnStoryAvatar {
+  width: 66px !important;
+  height: 66px !important;
+  min-width: 66px !important;
+  min-height: 66px !important;
+  max-width: 66px !important;
+  max-height: 66px !important;
+  box-sizing: border-box !important;
+  padding: 2px !important;
+  border-radius: 50% !important;
+  display: grid !important;
+  place-items: center !important;
+  overflow: visible !important;
+}
+#root main section.box.stories #strip > button > div > .avatar,
+#root main section.box.stories #strip > button > .mmOwnStoryAvatar > .avatar {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  box-sizing: border-box !important;
+  border: 1px solid #fff !important;
+  border-radius: 50% !important;
+  object-fit: cover !important;
+}
+#root main section.box.stories #strip > button.mmSeen > div,
+#root main section.box.stories #strip > button.mmOwnStory.mmSeen > .mmOwnStoryAvatar {
+  background: #fff !important;
+  background-image: none !important;
+  box-shadow: 0 0 0 1px #d7d9e0 !important;
+}
+#root main section.box.stories #strip > button.mmOwnStory > .mmOwnStoryAvatar > em {
+  right: -1px !important;
+  bottom: -1px !important;
+  width: 21px !important;
+  height: 21px !important;
+  min-width: 21px !important;
+  border-width: 2px !important;
+}
+#root main section.box.stories #strip > button.mmOwnStory > .mmOwnStoryAvatar > em svg {
+  width: 12px !important;
+  height: 12px !important;
+}
+</style>
