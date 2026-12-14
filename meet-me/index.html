@@ -1492,9 +1492,9 @@ function MeetProfile({profile,avatar,posts,follows,open,actions,copy,onlineStatu
  return h('section',{className:'box mmProfile'},h('div',{className:'mmProfileTop'},
  h('div',{className:'mmHalo'},avatar(profile,86)),
  h('div',{className:'mmStatsLine'},stat(posts.length,'Posts'),stat(follows.filter(x=>x.target===profile.id).length,'Followers',()=>open('Followers',profile)),stat(follows.filter(x=>x.actor===profile.id).length,'Following',()=>open('Following',profile)))),
- h('h2',null,profile.full_name),h('small',null,'@'+profile.username+(profile.location?' · '+profile.location:'')),
+ h('h2',null,profile.full_name,tags.includes('Verified')&&h('span',{className:'mmVerifiedTick',title:'Verified account','aria-label':'Verified account'},'✓')),h('small',null,'@'+profile.username+(profile.location?' · '+profile.location:'')),
  h('div',{className:'mmMemberPresence'},h('i',{className:onlineStatus==='Online'?'isOnline':'isOffline'}),onlineStatus),
- tags.length>0&&h('div',{className:'mmMemberTags'},...tags.map(tag=>h('span',{key:tag,className:'mmMemberTag '+(tag==='Verified'?'isVerified':'')},tag))),
+ tags.filter(tag=>tag!=='Verified').length>0&&h('div',{className:'mmMemberTags'},...tags.filter(tag=>tag!=='Verified').map(tag=>h('span',{key:tag,className:'mmMemberTag'},tag))),
  profile.bio&&h('p',null,profile.bio),
  h('div',{className:'mmProfileActions'},actions,copy))
 }
@@ -4332,7 +4332,7 @@ function mmNewPass({notice,id}){
 }
 function mmDirectory({rows,online={}}){
  const h=w.createElement,[q,set]=be.useState(''),[tags,setTags]=be.useState({}),[busy,setBusy]=be.useState('')
- const choices=['Verified','Creator','Business Partner','Moderator','Admin']
+ const choices=['Verified','Creator','Business Partner','Collaborator','Moderator','Admin']
  async function load(){
   const {data,error}=await Ze.from('mm_member_tags').select('member,tag')
   if(error)throw error
@@ -4352,7 +4352,7 @@ function mmDirectory({rows,online={}}){
  const items=rows.filter(x=>[x.username,x.full_name].join(' ').toLowerCase().includes(q.trim().toLowerCase().replace(/^@/,'')))
  return h('section',{className:'box stack'},h('h3',null,'Registered accounts · '+rows.length),h('input',{type:'search',value:q,placeholder:'Search members',onChange:e=>set(e.target.value)}),
  h('div',{style:{maxHeight:480,overflow:'auto'}},...items.map(x=>h('div',{className:'mmEvent mmAdminMember',key:x.username},
-  h('div',null,h('b',null,x.full_name),h('small',null,' @'+x.username+' · '+new Date(x.created_at).toLocaleDateString('en-IN')),
+  h('div',null,h('b',null,x.full_name,(tags[x.id]||[]).includes('Verified')&&h('span',{className:'mmVerifiedTick',title:'Verified account','aria-label':'Verified account'},'✓')),h('small',null,' @'+x.username+' · '+new Date(x.created_at).toLocaleDateString('en-IN')),
    h('small',{className:'mmAdminOnline'},h('i',{className:online[x.id]?'isOnline':'isOffline'}),online[x.id]?'Online':'Offline')),
   h('div',{className:'mmAdminTags'},(tags[x.id]||[]).map(tag=>h('button',{type:'button',key:tag,className:'mmMemberTag',disabled:!!busy,onClick:()=>change(x.id,tag,false),title:'Remove '+tag},tag+' ×')),
    choices.filter(tag=>!(tags[x.id]||[]).includes(tag)).length>0&&h('select',{disabled:!!busy,defaultValue:'', 'aria-label':'Add tag for '+x.username,onChange:e=>{const tag=e.target.value;if(tag)change(x.id,tag,true);e.target.value=''}},h('option',{value:''},'Add tag…'),...choices.filter(tag=>!(tags[x.id]||[]).includes(tag)).map(tag=>h('option',{key:tag,value:tag},tag))))))))
@@ -5274,7 +5274,7 @@ html body #root main section.box.stories #strip > button.mmOwnStory > div.mmOwnS
 .mmAdminTags select{max-width:150px;padding:6px 8px;border:1px solid var(--line,#ddd);border-radius:8px;background:var(--surface,#fff);color:inherit}
 .mmAdminTags button{border:0;cursor:pointer}
 </style>
-</head>
+<style id="meet-me-verified-blue-tick">.mmVerifiedTick{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-left:6px;width:17px;height:17px;border-radius:50%;background:#1877f2;color:#fff;font-size:12px;font-weight:900;line-height:1;box-shadow:0 0 0 2px var(--surface,#fff)}</style></head>
   <body>
     <div id="root"></div>
   </body>
