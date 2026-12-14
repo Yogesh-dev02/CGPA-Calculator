@@ -4564,6 +4564,19 @@ article.box>p.mmTextOnly{margin:0 19px;font-size:17px;line-height:1.62}
 .mmProfileActions .row>button:nth-child(3){color:#b13559}
 .mmGrid{gap:4px}.mmGrid button{border-radius:7px}.mmGrid img{transition:transform .28s}.mmGrid button:hover img{transform:scale(1.04)}
 .overlay:has(.mmMoment){background:#08081ae8}
+
+/* Story viewer uses a clean white theme for both own and other people's stories. */
+.overlay:has(.mmMoment){background:#fff!important}
+.overlay .box:has(.mmMoment){background:#fff!important;color:#171923!important;border:1px solid #ececf2!important;box-shadow:0 12px 44px #17192318!important}
+.mmTracks i{background:#d9dbe3!important}
+.mmTracks .watched{background:#171923!important}
+.mmAuthor,.mmAuthor .person{color:#171923!important}
+.mmAuthor small{color:#737789!important}
+.mmStage{background:#fff!important;color:#171923!important}
+.mmStage.textOnly{background:#fff!important;color:#171923!important}
+.mmStage video,.mmStage img{background:#f3f4f6!important}
+.mmControls button{color:#303348!important}
+
 .overlay .box:has(.mmMoment){background:#171629;color:white;border:1px solid #ffffff20;padding:16px;width:min(440px,95vw);max-height:94dvh;gap:12px}
 .mmMoment{display:grid;gap:12px;overflow:hidden}.mmTracks{display:flex;gap:4px}.mmTracks i{height:3px;flex:1;background:#ffffff38;border-radius:5px}.mmTracks .watched{background:white}
 .mmAuthor,.mmControls{justify-content:space-between}.mmAuthor small{color:#c1bfdd}.mmAuthor .person{color:white}
