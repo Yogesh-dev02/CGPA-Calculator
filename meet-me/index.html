@@ -5039,6 +5039,22 @@ html[data-theme="night"] body #root main .stories #strip>button.mmOwnStory .mmOw
  #root main section.box.stories #strip{min-height:78px!important;gap:10px!important}
 }
 </style>
+
+<style id="meet-me-story-ring-thin">
+/* Thin, neat story rings: avoid the chunky double border around profile photos. */
+#root main section.box.stories #strip>button>div,
+#root main section.box.stories #strip>button>.mmOwnStoryAvatar{
+  padding:2px!important;
+}
+#root main section.box.stories #strip>button>div>.avatar,
+#root main section.box.stories #strip>button>.mmOwnStoryAvatar>.avatar{
+  border:1px solid #fff!important;
+}
+#root main section.box.stories #strip>button.mmSeen>div,
+#root main section.box.stories #strip>button.mmOwnStory.mmSeen>.mmOwnStoryAvatar{
+  box-shadow:0 0 0 1px #d7d9e0!important;
+}
+</style>
 </head>
   <body>
     <div id="root"></div>
