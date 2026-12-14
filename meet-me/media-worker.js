@@ -87,12 +87,12 @@ self.addEventListener('push',event=>{
  const path=['message','photo','music','file','video','call','reaction'].includes(topic)?'#messages':'#notifications'
  const sender=typeof payload.sender==='string'?payload.sender.slice(0,60):''
  const preview=typeof payload.preview==='string'?payload.preview.replace(/[\\r\\n]+/g,' ').trim().slice(0,140):''
- const body=topic==='message'?(preview?(sender?sender+': ':'')+preview:(sender?sender+' sent you a message':'New message')):(Object.prototype.hasOwnProperty.call(labels,topic)?labels[topic]:'You have new activity. Tap to view.')
+ const body=topic==='message'?(preview?(sender?sender+': ':'')+preview:(sender?sender+' sent you a message':'New message')):topic==='call'?(sender?(sender+' is calling you'+(preview?' · '+preview:'')):'Someone is calling you'):(Object.prototype.hasOwnProperty.call(labels,topic)?labels[topic]:'You have new activity. Tap to view.')
  event.waitUntil((async()=>{
  const test=topic==='test',call=topic==='call'
- const tag=test?'meet-me-test-'+Date.now():call?'meet-me-ring':'meet-me-'+(path==='#messages'?'message':'activity')
- const title=test?'Meet Me · Push test':call?'Meet Me · Incoming call':'Meet Me'
- const options={body:test?'This browser received the server test.':body,tag,renotify:true,icon:'./meet-192.png',badge:'./notification-small.png',data:{path},requireInteraction:test||call,vibrate:call?[400,180,400,180,400]:[160,80,160]}
+ const tag=test?'meet-me-test-'+Date.now():call?'meet-me-incoming-call':'meet-me-'+(path==='#messages'?'message':'activity')
+ const title=test?'Meet Me · Push test':call?'Incoming call · Meet Me':'Meet Me'
+ const options={body:test?'This browser received the server test.':body,tag,renotify:true,icon:'./meet-192.png',badge:'./notification-small.png',data:{path,topic,sender},requireInteraction:test||call,silent:false,vibrate:call?[500,250,500,250,700]:[160,80,160],...(call?{actions:[{action:'open-chat',title:'Open Meet Me'},{action:'dismiss',title:'Dismiss'}]}:{})}
  let shown=false
  try{
   try{await self.registration.showNotification(title,options)}
@@ -108,6 +108,7 @@ self.addEventListener('push',event=>{
 })
 self.addEventListener('notificationclick',event=>{
  event.notification.close()
+ if(event.action==='dismiss')return
  event.waitUntil((async()=>{
    const path=event.notification.data?.path==='#messages'?'#messages':'#notifications'
    const target=new URL(path,self.registration.scope)
