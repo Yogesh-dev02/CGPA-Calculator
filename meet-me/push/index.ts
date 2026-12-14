@@ -38,6 +38,23 @@ Deno.serve(async(req)=>{
  if(req.method!=="POST")return reply({},405)
  try{
   const hook=req.headers.get("x-mm-hook")
+  const body=await req.json()
+  if(!hook&&body.action==="login"){
+   const name=body.username
+   if(typeof name!=="string"||!/^[a-z0-9_][a-z0-9_.]{1,38}[a-z0-9_]$/.test(name)||typeof body.password!=="string"||body.password.length>4096)return reply({},400)
+   const {data:profile,error:lookup}=await db.from("profiles").select("id").eq("username",name).maybeSingle()
+   if(lookup)return reply({},503)
+   let email="unknown-"+crypto.randomUUID()+"@example.invalid"
+   if(profile){
+    const {data}=await db.auth.admin.getUserById(profile.id)
+    if(data?.user?.email)email=data.user.email
+   }
+   const login=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_ANON_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}})
+   const {data,error}=await login.auth.signInWithPassword({email,password:body.password})
+   if(error?.status===429)return reply({},429)
+   if(error||!data.session||data.user?.id!==profile?.id)return reply({},401)
+   return reply({access_token:data.session.access_token,refresh_token:data.session.refresh_token})
+  }
   let uid=""
   if(!hook){
    const token=req.headers.get("Authorization")?.replace(/^Bearer /i,"")
@@ -46,7 +63,17 @@ Deno.serve(async(req)=>{
    if(error||!data.user)return reply({},401)
    uid=data.user.id
   }
-  const body=await req.json()
+  if(!hook&&body.action==="turn"){
+ const id=Deno.env.get('TURN_KEY_ID'),token=Deno.env.get('TURN_KEY_API_TOKEN')
+ if(!id||!token)return reply({},503)
+ try{
+ const r=await fetch('https://rtc.live.cloudflare.com/v1/turn/keys/'+encodeURIComponent(id)+'/credentials/generate-ice-servers',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({ttl:3600}),signal:AbortSignal.timeout(4500)})
+ if(!r.ok)return reply({},502)
+ const result=await r.json()
+ if(!Array.isArray(result.iceServers))return reply({},502)
+ return reply({iceServers:result.iceServers})
+ }catch{return reply({},502)}
+  }
   const {data:config,error}=await db.from("mm_push_settings").select("*").eq("id",1).single()
   if(error||!config)return reply({},503)
   if(hook&&config.hook!==hook)return reply({},403)
@@ -67,6 +94,12 @@ Deno.serve(async(req)=>{
   if(body.action==="key")return reply({key:keys.publicKey})
   const endpoint=body.endpoint
   if(!valid(endpoint))return reply({},400)
+  if(body.action==="test"){
+   const {data}=await db.from("mm_push_devices").select("endpoint,subscription_keys").eq("member",uid).eq("endpoint",endpoint).maybeSingle()
+   if(!data)return reply({},404)
+   await send(data,keys,"test")
+   return reply({ok:true})
+  }
   if(body.action==="remove"){
     const {error}=await db.from("mm_push_devices").delete().eq("member",uid).eq("endpoint",endpoint)
     return reply({ok:!error},error?503:200)
