@@ -1,0 +1,15 @@
+# Meet Me device notifications
+
+The browser client and media-worker.js are on GitHub Pages. Closed-app delivery needs two server components in the same Meet Me Supabase project. Use the project administrator account. No keys need to be pasted into GitHub or the site.
+
+## One-time setup
+
+1. Copy [setup.sql](./setup.sql) into the [Supabase SQL editor](https://supabase.com/dashboard/project/tehllubrubzoaopxavfm/sql/new) and run it once. This adds two restricted tables, pg_net and a trigger on new activity. It leaves existing posts and messages in place.
+2. Open [Edge Functions](https://supabase.com/dashboard/project/tehllubrubzoaopxavfm/functions). Create a function via the editor named **meet-push**. Replace its index.ts with [index.ts](./index.ts), then deploy. For this function only, turn off gateway JWT verification so the database webhook can reach it. The code checks the webhook secret for database calls and verifies the signed-in user with Supabase Auth for device requests. Keep these checks in place. The project URL and service role key come from the function runtime. The function generates VAPID keys on first use.
+3. Open [Meet Me](https://yogesh-dev02.github.io/meet-me/) in a browser, sign in and select **Notifications → Enable notifications** or **Retry push**. Each friend needs to allow notifications on their own device. On iPhone or iPad, add the website to the Home Screen from Safari and open that installed web app. On Android use Chrome or the installed web app. The Android Studio WebView APK does not implement native push.
+
+## Verify delivery
+
+The status should say notifications are on even when closed. Test alert checks the local display only. Close the web app without signing out, then send a message from a second account. Tap the notification to open Notifications. Try disabling alerts and repeat to check that delivery stops. If an alert fails, check the meet-push logs and pg_net response status. Never share device endpoints, private keys or webhook headers.
+
+The server sends an empty push for messages, follows, likes and comments. The worker displays a generic notice. This includes call invitations sent as messages but does not provide a native ringing screen. Blocked contacts are excluded by the database trigger. Signing out unsubscribes this browser. Browser and OS settings can limit delivery. Check project usage and limits as the audience grows.

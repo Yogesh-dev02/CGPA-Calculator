@@ -78,3 +78,25 @@
     if (info) e.respondWith(rangeResponse(e.request, info));
   });
 })();
+
+self.addEventListener('push',event=>{
+ event.waitUntil(self.registration.showNotification('Meet Me',{
+   body:'You have new activity. Tap to view.',
+   icon:'./meet-192.png',tag:'meet-me-activity',data:{path:'#notifications'}
+ }))
+})
+self.addEventListener('notificationclick',event=>{
+ event.notification.close()
+ event.waitUntil((async()=>{
+   const target=new URL('#notifications',self.registration.scope)
+   const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true})
+   for(const win of windows){
+     const url=new URL(win.url)
+     if(url.origin!==target.origin||url.pathname!==target.pathname)continue
+     await win.focus()
+     win.postMessage({type:'meet-open-alerts'})
+     return
+   }
+   await self.clients.openWindow(target.href)
+ })())
+})
