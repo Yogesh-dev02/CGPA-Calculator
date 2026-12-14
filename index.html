@@ -764,7 +764,7 @@ async function mmSendFile(file,caption,reply,id,members,write,progress,signal){
    signal.throwIfAborted()
    const path=mmPartPath(id,d,i)
    const plain=await file.slice(i*mmPart,(i+1)*mmPart).arrayBuffer()
-   const raw=await crypto.subtle.encrypt({name:'AES-GCM',iv:mmIV(i)},secret,plain)
+   const raw=new Blob([await crypto.subtle.encrypt({name:'AES-GCM',iv:mmIV(i)},secret,plain)],{type:'application/octet-stream'})
    const upload=()=>Ze.storage.from(d.bucket).upload(path,raw,{contentType:'application/octet-stream',cacheControl:'0'})
    let result=await upload()
    if(result.error&&Number(result.error.statusCode)>=500){await new Promise(r=>setTimeout(r,700));signal.throwIfAborted();result=await upload()}
@@ -3648,8 +3648,7 @@ function mmCalls(uid,demo,db,notice){
    if(notify)signal(c,'bye',outcome)
    if(!c.incoming&&c.id){
     const seconds=c.started?Math.max(1,Math.floor((Date.now()-c.started)/1000)):0
-    const body=dmTag+JSON.stringify({type:'call',to:c.token,video:c.video,outcome,seconds})
-    Ze.from('mm_activity').update({body}).eq('id',c.id).eq('actor',uid).then(({error})=>{if(error)notice('Could not save call status')}).catch(()=>{})
+    Ze.rpc('mm_end_call',{call_id:c.id,result:outcome,duration_s:Math.min(seconds,86400)}).then(({data,error})=>{if(error||!data)notice('Could not save call status')}).catch(()=>{})
    }
    release(c)
    if(c.room)setTimeout(()=>Ze.removeChannel(c.room),450)
