@@ -34,6 +34,7 @@ create table if not exists public.mm_push_devices (
  member uuid not null references auth.users(id) on delete cascade,
  touched timestamptz not null default now()
 );
+alter table public.mm_push_devices add column if not exists subscription_keys jsonb;
 create index if not exists mm_push_member_idx on public.mm_push_devices(member);
 create table if not exists public.mm_push_settings (
  id int primary key check (id=1),
@@ -48,12 +49,17 @@ insert into public.mm_push_settings(id) values(1) on conflict do nothing;
 
 create or replace function public.mm_push_event() returns trigger language plpgsql
 security definer set search_path='' as $$
-declare who uuid[]; pass text;
+declare who uuid[]; pass text; topic text:=new.kind;
 begin
  if new.kind='message' and new.body like '[MMchat1]{"type":"seen",%' then return new; end if;
  if new.kind='block' then
    who := array[new.target::uuid];
  elsif new.kind='message' then
+   if new.body like '[MMchat1]{"type":"call",%' then topic:='call';
+   elsif new.body like '[MMchat1]{"type":"attachment",%' then
+     topic:=case when new.body like '%"mime":"audio/%' then 'music' when new.body like '%"mime":"image/%' then 'photo' when new.body like '%"mime":"video/%' then 'video' else 'file' end;
+   elsif new.body like '[MMchat1]{"type":"reaction",%' then topic:='reaction';
+   end if;
    select array_agg(v::uuid) into who from jsonb_array_elements_text(to_jsonb(new.members)) as x(v);
  elsif new.kind='follow' then
    who := array[new.target::uuid];
@@ -71,7 +77,7 @@ begin
  perform net.http_post(
    url:='https://tehllubrubzoaopxavfm.supabase.co/functions/v1/meet-push',
    headers:=jsonb_build_object('Content-Type','application/json','x-mm-hook',pass),
-   body:=jsonb_build_object('members',who),timeout_milliseconds:=20000);
+   body:=jsonb_build_object('members',who,'topic',topic),timeout_milliseconds:=20000);
  return new;
 exception when others then
  raise warning 'Meet Me push could not be queued (%)',SQLSTATE;
@@ -81,3 +87,26 @@ revoke all on function public.mm_push_event() from public,anon,authenticated;
 drop trigger if exists mm_push_after_insert on public.mm_activity;
 create trigger mm_push_after_insert after insert on public.mm_activity
  for each row execute function public.mm_push_event();
+
+-- Meet Me direct and group file storage, encrypted before upload
+insert into storage.buckets (id,name,public,file_size_limit,allowed_mime_types)
+values ('meet-files','meet-files',false,5242880,array['application/octet-stream'])
+on conflict (id) do nothing;
+
+drop policy if exists meet_files_insert on storage.objects;
+create policy meet_files_insert on storage.objects for insert to authenticated
+with check (bucket_id='meet-files' and (storage.foldername(name))[1]=(select auth.uid())::text
+and storage.filename(name) ~ '^[a-f0-9-]{36}-[0-9]{1,3}\.bin$');
+drop policy if exists meet_files_read on storage.objects;
+create policy meet_files_read on storage.objects for select to authenticated
+using (bucket_id='meet-files' and (
+  (storage.foldername(name))[1]=(select auth.uid())::text or
+  exists (select 1 from public.mm_activity a
+    where a.kind='message' and a.actor::text=(storage.foldername(storage.objects.name))[1]
+    and to_jsonb(a.members) ? (select auth.uid())::text
+    and a.body like ('[MMchat1]{"type":"attachment","to":"' || left(storage.filename(storage.objects.name),36) || '"%')
+  )
+));
+drop policy if exists meet_files_delete on storage.objects;
+create policy meet_files_delete on storage.objects for delete to authenticated
+using (bucket_id='meet-files' and (storage.foldername(name))[1]=(select auth.uid())::text);

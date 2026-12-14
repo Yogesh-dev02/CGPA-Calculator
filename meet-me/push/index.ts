@@ -16,10 +16,15 @@ function valid(endpoint:string){
   return h==="fcm.googleapis.com"||h==="updates.push.services.mozilla.com"||h==="web.push.apple.com"||h.endsWith(".push.apple.com")||h.endsWith(".notify.windows.com")||h.endsWith(".notify.windows.net")
  }catch{return false}
 }
-async function send(endpoint:string,keys:{publicKey:string,privateKey:string}){
+async function send(device:{endpoint:string,subscription_keys:any},keys:{publicKey:string,privateKey:string},topic:string){
+ const endpoint=device.endpoint
  if(!valid(endpoint))return
- const auth=webpush.getVapidHeaders(new URL(endpoint).origin,origin+"/meet-me/",keys.publicKey,keys.privateKey,"aes128gcm")
- const result=await fetch(endpoint,{method:"POST",headers:{...auth,TTL:"120",Urgency:"normal"},body:new Uint8Array(),redirect:"error",signal:AbortSignal.timeout(8000)})
+ const sub=device.subscription_keys
+ const options={TTL:topic==="call"?35:3600,urgency:"high" as const,vapidDetails:{subject:origin+"/meet-me/",publicKey:keys.publicKey,privateKey:keys.privateKey}}
+ const packet=webpush.generateRequestDetails({endpoint,keys:sub||undefined},sub?JSON.stringify({topic}):null,options)
+ const headers=new Headers(packet.headers as Record<string,string>)
+ headers.delete("content-length")
+ const result=await fetch(endpoint,{method:"POST",headers,body:packet.body?new Uint8Array(packet.body):new Uint8Array(),redirect:"error",signal:AbortSignal.timeout(8000)})
  await result.body?.cancel()
  if(result.status===404||result.status===410)await db.from("mm_push_devices").delete().eq("endpoint",endpoint)
  else if(!result.ok)throw new Error("Delivery failed")
@@ -54,9 +59,9 @@ Deno.serve(async(req)=>{
   }
   if(hook){
    if(!Array.isArray(body.members))return reply({},400)
-   const {data,error}=await db.from("mm_push_devices").select("endpoint").in("member",body.members)
+   const {data,error}=await db.from("mm_push_devices").select("endpoint,subscription_keys").in("member",body.members)
    if(error)return reply({},503)
-   const results=await Promise.allSettled(data.map(d=>send(d.endpoint,keys)))
+   const results=await Promise.allSettled(data.map(d=>send(d,keys,body.topic||"activity")))
    return reply({failed:results.filter(r=>r.status==="rejected").length})
   }
   if(body.action==="key")return reply({key:keys.publicKey})
@@ -70,7 +75,7 @@ Deno.serve(async(req)=>{
   const {count,error:countErr}=await db.from("mm_push_devices").select("*",{count:"exact",head:true}).eq("member",uid)
   if(countErr)return reply({},503)
   if(Number(count)>=10){const {data}=await db.from("mm_push_devices").select("endpoint").eq("member",uid).eq("endpoint",endpoint).maybeSingle();if(!data)return reply({},429)}
-  const {error:writeErr}=await db.from("mm_push_devices").upsert({endpoint,member:uid,touched:new Date().toISOString()})
+  const {error:writeErr}=await db.from("mm_push_devices").upsert({endpoint,member:uid,subscription_keys:body.keys&&/^[a-zA-Z0-9_-]{87}$/.test(body.keys.p256dh)&&/^[a-zA-Z0-9_-]{22}$/.test(body.keys.auth)?{p256dh:body.keys.p256dh,auth:body.keys.auth}:null,touched:new Date().toISOString()})
   return reply({ok:!writeErr},writeErr?503:200)
  }catch{return reply({},500)}
 })
