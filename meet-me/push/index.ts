@@ -4,7 +4,7 @@ import {createClient} from "npm:@supabase/supabase-js@2"
 import webpush from "npm:web-push@3.6.7"
 const db=createClient(Deno.env.get("SUPABASE_URL")!,Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,{auth:{persistSession:false,autoRefreshToken:false}})
 const origin="https://yogesh-dev02.github.io"
-const allowed=[origin,...(Deno.env.get("MEET_WEB_ORIGINS")||"").split(",").map(x=>x.trim()).filter(Boolean)]
+const allowed=[origin,"https://meetme-community.pages.dev",...(Deno.env.get("MEET_WEB_ORIGINS")||"").split(",").map(x=>x.trim()).filter(Boolean)]
 const headers={"Access-Control-Allow-Origin":origin,"Access-Control-Allow-Headers":"authorization, apikey, x-client-info, content-type","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store"}
 
 function valid(endpoint:string){
@@ -18,7 +18,7 @@ function valid(endpoint:string){
 }
 async function send(device:{endpoint:string,subscription_keys:any},keys:{publicKey:string,privateKey:string},topic:string){
  const endpoint=device.endpoint
- if(!valid(endpoint))return
+ if(!valid(endpoint))throw new Error("Invalid push provider")
  const sub=device.subscription_keys
  const options={TTL:topic==="call"?35:3600,urgency:"high" as const,vapidDetails:{subject:origin+"/meet-me/",publicKey:keys.publicKey,privateKey:keys.privateKey}}
  const packet=webpush.generateRequestDetails({endpoint,keys:sub||undefined},sub?JSON.stringify({topic}):null,options)
@@ -26,7 +26,7 @@ async function send(device:{endpoint:string,subscription_keys:any},keys:{publicK
  headers.delete("content-length")
  const result=await fetch(endpoint,{method:"POST",headers,body:packet.body?new Uint8Array(packet.body):new Uint8Array(),redirect:"error",signal:AbortSignal.timeout(8000)})
  await result.body?.cancel()
- if(result.status===404||result.status===410)await db.from("mm_push_devices").delete().eq("endpoint",endpoint)
+ if(result.status===404||result.status===410){await db.from("mm_push_devices").delete().eq("endpoint",endpoint);throw new Error("Subscription expired")}
  else if(!result.ok)throw new Error("Delivery failed")
 }
 Deno.serve(async(req)=>{
@@ -93,7 +93,7 @@ Deno.serve(async(req)=>{
   }
   if(body.action==="key")return reply({key:keys.publicKey})
   const endpoint=body.endpoint
-  if(!valid(endpoint))return reply({},400)
+  if(!valid(endpoint))return reply({error:"unsupported_push_host"},400)
   if(body.action==="test"){
    const {data}=await db.from("mm_push_devices").select("endpoint,subscription_keys").eq("member",uid).eq("endpoint",endpoint).maybeSingle()
    if(!data)return reply({},404)

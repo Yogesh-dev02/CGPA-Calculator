@@ -82,14 +82,14 @@
 self.addEventListener('push',event=>{
  let topic='activity'
  try{topic=event.data?.json()?.topic||'activity'}catch{}
- const labels={test:'Push notifications are working on this device.',message:'New message',photo:'New photo in Messages',music:'New song in Messages',file:'New file in Messages',video:'New video in Messages',call:'Incoming call',reaction:'New message reaction',like:'Someone liked your post',comment:'New comment on your post',follow:'You have a new follower',block:'Account privacy update'}
+ const labels={test:'Push notifications are working on this device.',message:'New message',photo:'New photo in Messages',music:'New song in Messages',file:'New file in Messages',video:'New video in Messages',call:'Tap to open your call in Messages.',reaction:'New message reaction',like:'Someone liked your post',comment:'New comment on your post',follow:'You have a new follower',block:'Account privacy update'}
  const path=['message','photo','music','file','video','call','reaction'].includes(topic)?'#messages':'#notifications'
  const body=Object.prototype.hasOwnProperty.call(labels,topic)?labels[topic]:'You have new activity. Tap to view.'
  event.waitUntil((async()=>{
  const visible=await self.clients.matchAll({type:'window',includeUncontrolled:true})
  const quiet=topic!=='test'&&visible.some(win=>win.visibilityState==='visible'&&win.focused&&win.url.startsWith(self.registration.scope))
- await self.registration.showNotification('Meet Me',{
-   body,icon:'./meet-192.png',tag:'meet-me-latest',renotify:!quiet,silent:quiet,data:{path}
+ await self.registration.showNotification(topic==='call'?'Meet Me · Incoming call':'Meet Me',{
+   body,icon:'./meet-192.png',badge:'./meet-192.png',tag:topic==='call'?'meet-me-ring':'meet-me-latest',renotify:!quiet,silent:quiet,...(!quiet?{vibrate:topic==='call'?[400,180,400,180,400]:[160,80,160]}:{}),data:{path}
  })})())
 })
 self.addEventListener('notificationclick',event=>{
