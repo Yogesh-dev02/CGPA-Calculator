@@ -4825,6 +4825,51 @@ html[data-theme="day"] body #root main section.box.stories #strip > button {
   box-shadow: 0 0 0 1px #d7d9e0 !important;
 }
 </style>
+
+<style id="meet-me-theme-polish">
+/* Keep the Stories strip in sync with the selected app theme. */
+:root[data-theme="day"] body #root main section.box.stories,
+:root[data-theme="day"] body #root main section.box.stories #strip {
+  background:#fff!important;color:#171923!important;
+}
+:root[data-theme="day"] body #root main section.box.stories #strip>button {color:#171923!important}
+:root[data-theme="night"] body #root main section.box.stories,
+:root[data-theme="night"] body #root main section.box.stories #strip {
+  background:#191b29!important;background-color:#191b29!important;color:#f3f4fc!important;
+  border-color:#303344!important;
+}
+:root[data-theme="night"] body #root main section.box.stories #strip>button {color:#f3f4fc!important}
+:root[data-theme="night"] body #root main section.box.stories #strip>button.mmSeen>div,
+:root[data-theme="night"] body #root main section.box.stories #strip>button.mmOwnStory.mmSeen>.mmOwnStoryAvatar {
+  background:#fff!important;background-image:none!important;
+  box-shadow:0 0 0 1px #fff!important;
+}
+:root[data-theme="day"] body #root main section.box.stories #strip>button.mmSeen>div,
+:root[data-theme="day"] body #root main section.box.stories #strip>button.mmOwnStory.mmSeen>.mmOwnStoryAvatar {
+  background:#fff!important;background-image:none!important;
+  box-shadow:0 0 0 1px #d7d9e0!important;
+}
+/* Story viewer follows Day/Night too, while keeping seen-story progress readable. */
+:root[data-theme="day"] .overlay:has(.mmMoment){background:#ffffffed!important}
+:root[data-theme="day"] .overlay .box:has(.mmMoment){background:#fff!important;color:#171923!important;border-color:#ececf2!important}
+:root[data-theme="day"] .mmTracks i{background:#d9dbe3!important}
+:root[data-theme="day"] .mmTracks .watched{background:#171923!important}
+:root[data-theme="day"] .mmAuthor,:root[data-theme="day"] .mmAuthor .person,
+:root[data-theme="day"] .mmStage,:root[data-theme="day"] .mmStage.textOnly{color:#171923!important}
+:root[data-theme="day"] .mmAuthor small{color:#737789!important}
+:root[data-theme="day"] .mmStage{background:#fff!important}
+:root[data-theme="day"] .mmControls button{color:#303348!important}
+:root[data-theme="night"] .overlay:has(.mmMoment){background:#080910ed!important}
+:root[data-theme="night"] .overlay .box:has(.mmMoment){background:#191b29!important;color:#f3f4fc!important;border-color:#383b50!important;box-shadow:0 12px 44px #0008!important}
+:root[data-theme="night"] .mmTracks i{background:#ffffff45!important}
+:root[data-theme="night"] .mmTracks .watched{background:#fff!important}
+:root[data-theme="night"] .mmAuthor,:root[data-theme="night"] .mmAuthor .person,
+:root[data-theme="night"] .mmStage,:root[data-theme="night"] .mmStage.textOnly{color:#f3f4fc!important}
+:root[data-theme="night"] .mmAuthor small{color:#b9beda!important}
+:root[data-theme="night"] .mmStage,:root[data-theme="night"] .mmStage.textOnly{background:#10111b!important}
+:root[data-theme="night"] .mmStage video,:root[data-theme="night"] .mmStage img{background:#10111b!important}
+:root[data-theme="night"] .mmControls button{color:#eef0ff!important}
+</style>
 </head>
   <body>
     <div id="root"></div>
