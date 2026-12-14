@@ -5736,5 +5736,36 @@ img{max-width:100%}
 [data-theme=night] .dmPerson:hover{background:#25243a}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important}}
 </style>
+<style id="meet-me-motion-effects-v2">
+/* Ambient motion: gentle, lightweight effects across the community UI. */
+body{background-size:140% 140%;animation:mmAmbientShift 18s ease-in-out infinite alternate}
+body:before,body:after{content:"";position:fixed;z-index:-1;pointer-events:none;border-radius:50%;filter:blur(55px);opacity:.25}
+body:before{width:240px;height:240px;top:18%;left:-130px;background:#9d7bff;animation:mmGlowFloatA 13s ease-in-out infinite alternate}
+body:after{width:280px;height:280px;right:-160px;bottom:12%;background:#e2a0ff;animation:mmGlowFloatB 16s ease-in-out infinite alternate}
+@keyframes mmAmbientShift{0%{background-position:0% 0%}100%{background-position:100% 100%}}
+@keyframes mmGlowFloatA{0%{transform:translate3d(0,0,0) scale(.85)}100%{transform:translate3d(95px,65px,0) scale(1.18)}}
+@keyframes mmGlowFloatB{0%{transform:translate3d(0,0,0) scale(1)}100%{transform:translate3d(-100px,-75px,0) scale(.82)}}
+/* Shimmering gradient action buttons */
+.primary{position:relative;isolation:isolate;overflow:hidden}
+.primary:after{content:"";position:absolute;top:-80%;left:-65%;width:42%;height:260%;transform:rotate(24deg);background:linear-gradient(90deg,transparent,#ffffff55,transparent);pointer-events:none;animation:mmButtonShine 5.5s ease-in-out infinite}
+@keyframes mmButtonShine{0%,62%{left:-70%;opacity:0}72%{opacity:1}100%{left:140%;opacity:0}}
+/* Gentle lift and glow on interactive content */
+.card,.panel,.post,.postCard,.composer,.story,.storyCard,.mmGameTile,.dmShell{transition:transform .24s cubic-bezier(.2,.8,.2,1),box-shadow .24s,border-color .24s}
+@media(hover:hover){
+ .card:hover,.panel:hover,.post:hover,.postCard:hover,.mmGameTile:hover{transform:translateY(-3px)}
+ .story:hover,.storyCard:hover{transform:translateY(-2px)}
+}
+.story img,.storyCard img{transition:transform .35s ease,filter .35s ease}
+.story:hover img,.storyCard:hover img{transform:scale(1.035);filter:saturate(1.08)}
+/* Soft animated emphasis for active navigation and badges */
+nav button.active{position:relative}
+nav button.active:after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px #9d83ff55;pointer-events:none}
+.mmVerifiedTick{animation:mmVerifiedGlow 3s ease-in-out infinite}
+@keyframes mmVerifiedGlow{0%,100%{box-shadow:0 0 0 2px var(--surface,#fff),0 0 0 0 #1877f200}50%{box-shadow:0 0 0 2px var(--surface,#fff),0 0 0 5px #1877f222}}
+/* Keep motion comfortable and preserve night theme contrast. */
+[data-theme=night] body:before,[data-theme=night] body:after{opacity:.13}
+@media(max-width:720px){body:before{width:170px;height:170px;filter:blur(42px)}body:after{width:190px;height:190px;filter:blur(46px)}}
+@media(prefers-reduced-motion:reduce){body{animation:none!important}body:before,body:after,.primary:after,.mmVerifiedTick{animation:none!important}.card,.panel,.post,.postCard,.composer,.story,.storyCard,.mmGameTile,.dmShell{transition:none!important}}
+</style>
 </body>
 </html>
