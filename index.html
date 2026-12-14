@@ -438,8 +438,15 @@ function mmAlertMode(uid){
  try{const pref=JSON.parse(localStorage.getItem('meetAlerts')||'null');return pref?.id===uid?pref.mode:''}catch{return ''}
 }
 async function mmAlertApi(body){
- const {data,error}=await Ze.functions.invoke('meet-push',{body})
- if(error||!data)throw Error('Push service unavailable')
+ let {data,error}=await Ze.functions.invoke('meet-push',{body})
+ if(error?.context?.status===401){
+  const result=await Ze.auth.refreshSession()
+  if(result.data?.session)({data,error}=await Ze.functions.invoke('meet-push',{body}))
+ }
+ if(error||!data){
+  const code=error?.context?.status
+  throw Error(({401:'Sign in again to register this device.',403:'Open Meet Me at yogesh-dev02.github.io/meet-me/ to enable push.',400:'This push provider is unsupported. Try Chrome or Safari.',429:'Device limit reached. Turn off alerts on an older device first.',404:'Subscription expired. Register this device again.'})[code]||('Push '+body.action+' failed ('+(code||'network')+'). Check your connection and retry.'))
+ }
  return data
 }
 async function mmAlertOff(id){
@@ -470,37 +477,60 @@ function mmAlerts({id,demo}){
  const h=w.createElement,ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)
  const [mode,set]=be.useState(()=>window.Notification?.permission==='granted'?mmAlertMode(id):''),[pending,wait]=be.useState(false),[info,explain]=be.useState('')
  const problem=demo?'Sign in to enable notifications.':navigator.userAgent.includes('MeetMeAndroid/')?'Open Meet Me in Chrome and install it from there for web notifications.':ios&&!navigator.standalone&&!window.matchMedia('(display-mode: standalone)').matches?'In Safari, use Share → Add to Home Screen, then open the installed app.':!window.Notification||!navigator.serviceWorker?'Notifications are unavailable in this browser.':Notification.permission==='denied'?'Notifications are blocked. Allow them in your browser settings.':''
+ const cache=w.useRef(null),lock=w.useRef(false)
+ async function prepare(){
+   const worker=await navigator.serviceWorker.register('./media-worker.js',{scope:'./'})
+   const reg=worker.active?worker:await Promise.race([navigator.serviceWorker.ready,new Promise((_,reject)=>setTimeout(()=>reject(Error('Reload Meet Me to start the notification service.')),12000))])
+   if(!reg.pushManager)throw Error('Push is unavailable in this browser. Try the installed web app.')
+   const {key}=await mmAlertApi({action:'key'})
+   const bytes=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-key.length%4)%4)),c=>c.charCodeAt(0))
+   if(bytes.length!==65)throw Error('The push server key needs updating.')
+   let sub=await reg.pushManager.getSubscription()
+   if(sub&&sub.options?.applicationServerKey&&String(new Uint8Array(sub.options.applicationServerKey))!==String(bytes)){await sub.unsubscribe();sub=null}
+   return {reg,bytes,sub}
+ }
+ be.useEffect(()=>{
+   if(problem)return
+   let alive=true
+   prepare().then(value=>{
+     if(!alive||lock.current||mode&&!mmAlertMode(id))return
+     cache.current=value
+     if(mode==='push'&&!value.sub){set('background');localStorage.setItem('meetAlerts',JSON.stringify({id,mode:'background'}))}
+     if(mode&&mmAlertMode(id)&&value.sub&&Notification.permission==='granted')enable()
+   }).catch(e=>{if(alive&&!lock.current&&mode!=='push')explain(e.message)})
+   return()=>{alive=false}
+ },[id,problem])
  async function enable(){
-   wait(true);explain('')
-   let sub
+   if(lock.current)return
+   lock.current=true;wait(true);explain('')
    try{
-     const grant=await Notification.requestPermission()
-     if(grant!=='granted'){explain('Allow notifications to receive alerts.');return}
-     await BS()
-     const reg=await navigator.serviceWorker.getRegistration('./')
-     if(!reg?.active)throw Error('No worker')
-     localStorage.setItem('meetAlerts',JSON.stringify({id,mode:'background'}));set('background')
-     if(!reg.pushManager)throw Error('No push')
-     const {key}=await mmAlertApi({action:'key'})
-     const bytes=Uint8Array.from(atob(key.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-key.length%4)%4)),c=>c.charCodeAt(0))
-     sub=await reg.pushManager.getSubscription()
-     if(sub&&String(new Uint8Array(sub.options.applicationServerKey))!==String(bytes)){await sub.unsubscribe();sub=null}
-     sub=sub||await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:bytes})
+     if(Notification.permission==='denied')throw Error('Allow notifications in site settings.')
+     if(!cache.current&&Notification.permission!=='granted'){
+       const grant=await Notification.requestPermission()
+       if(grant!=='granted'){explain('Allow notifications to receive alerts.');return}
+     }
+     const entry=cache.current||await prepare()
+     cache.current=entry
+     const sub=entry.sub||await entry.reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:entry.bytes})
+     entry.sub=sub
      const result=await mmAlertApi({action:'add',endpoint:sub.endpoint,keys:sub.toJSON().keys})
-     if(!result.ok)throw Error('Registration failed')
+     if(!result.ok)throw Error('Could not save this device. Retry push.')
      localStorage.setItem('meetAlerts',JSON.stringify({id,mode:'push'}));set('push')
-   }catch{
-     if(sub)await sub.unsubscribe().catch(()=>{})
-     explain(mmAlertMode(id)==='background'?'Closed-app delivery is unavailable. Check the push server setup or retry.':'Could not enable alerts. Check your browser permissions.')
-   }finally{wait(false)}
+   }catch(e){
+     if(Notification.permission==='granted'){
+       localStorage.setItem('meetAlerts',JSON.stringify({id,mode:'background'}));set('background')
+     }
+     if(e.name==='InvalidStateError')cache.current=null
+     explain(({NotAllowedError:'Allow notifications for this site, then tap Retry push.',AbortError:'Browser push registration failed. Check network and browser notification settings, then retry.',InvalidStateError:'Push subscription changed. Tap Retry push to reconnect.'})[e.name]||e.message||'Unable to register this device.')
+   }finally{lock.current=false;wait(false)}
  }
  const button=(name,fn,cls='soft')=>h('button',{key:name,type:'button',className:cls,onClick:fn,disabled:pending},name)
  return h('div',{className:'mmAlerts'},h('b',null,'Device notifications'),
  h('small',{role:'status'},problem||(mode==='push'?'On for this device, even when Meet Me is closed.':mode==='background'?'Messages only while Meet Me is running in the background.':'Get alerts without displaying private message text.')),
  info&&h('small',null,info),
  h('div',{className:'mmLensRow'},!problem&&mode!=='push'&&button(pending?'Please wait…':mode?'Retry push':'Enable notifications',enable,'primary'),
- mode&&button('Turn off',async()=>{wait(true);await mmAlertOff(id);set('');explain('');wait(false)}),
- mode&&!problem&&button(mode==='push'?'Test push':'Test local alert',async()=>{try{if(mode==='push'){const registration=await navigator.serviceWorker.ready;const sub=await registration.pushManager.getSubscription();if(!sub)throw Error();const result=await mmAlertApi({action:'test',endpoint:sub.endpoint});if(!result.ok)throw Error();explain('Test sent to this device.');return}const reg=await navigator.serviceWorker.ready;await reg.showNotification('Meet Me',{body:'Test notification on this device.',icon:'./meet-192.png',tag:'meet-me-activity'})}catch{explain(mode==='push'?'Push test failed. Check your subscription.':'Could not show the test notification.')}})))
+ mode&&button('Turn off',async()=>{wait(true);await mmAlertOff(id);cache.current=null;set('');explain('');wait(false)}),
+ mode&&!problem&&button(mode==='push'?'Test push':'Test local alert',async()=>{try{if(mode==='push'){const registration=await navigator.serviceWorker.ready;const sub=await registration.pushManager.getSubscription();if(!sub)throw Error();const result=await mmAlertApi({action:'test',endpoint:sub.endpoint});if(!result.ok)throw Error();explain('Test sent to this device.');return}const reg=await navigator.serviceWorker.ready;await reg.showNotification('Meet Me',{body:'Test notification on this device.',icon:'./meet-192.png',tag:'meet-me-activity'})}catch(e){if(mode==='push'){cache.current=null;set('background');localStorage.setItem('meetAlerts',JSON.stringify({id,mode:'background'}))}explain(mode==='push'?(e.message||'Retry push to restore your subscription.'):'Could not show the test notification.')}})))
 }
 function mmPicked(e,photo,choose,notice){
  let f=e.target.files[0]
@@ -809,17 +839,53 @@ function mmSharedFile({row}){
   finally{if(task.current===run){task.current=null;progress(null)}}
  }
  be.useEffect(()=>{
-   if(d.kind==='Photo'&&d.size<=4194304)load()
+   if((d.kind==='Photo'||(d.kind==='Music'&&d.name.startsWith('Voice message.')))&&d.size<=4194304)load()
    return()=>{task.current?.abort();task.current=null;if(blob.current)URL.revokeObjectURL(blob.current)}
  },[row.id])
  return h('div',{className:'meetShared',onDoubleClick:e=>e.stopPropagation(),onTouchEnd:e=>e.stopPropagation()},
- h('b',null,dmIcon(d.kind==='Music'?'note':'paperclip',17),d.kind,' · ',mmFmt(d.size)),
+ h('b',null,dmIcon(d.kind==='Music'?'note':'paperclip',17),d.kind==='Music'&&d.name.startsWith('Voice message.')?'Voice message':d.kind,' · ',mmFmt(d.size)),
  h('span',null,d.name),
  url&&d.kind==='Photo'&&h('img',{src:url,alt:d.name}),
  url&&d.kind==='Music'&&h('audio',{controls:true,preload:'metadata',src:url}),
  url&&d.kind==='Video'&&h('video',{controls:true,playsInline:true,src:url}),
  url?h('a',{href:url,download:d.name},'Download'):h('button',{type:'button',onClick:pct===null?load:()=>task.current?.abort()},pct!==null?pct+'% · Cancel':failed?'Unavailable · Retry':d.kind==='Music'?'Load song':d.kind==='File'?'Get file':'Load '+d.kind.toLowerCase()),
  d.caption&&h('div',null,d.caption))
+}
+function mmVoice({choose,notice,busy,hide}){
+ const h=w.createElement,ref=w.useRef(null),[elapsed,tick]=be.useState(null)
+ function cancel(){
+  const job=ref.current;ref.current=null
+  if(!job)return
+  clearInterval(job.timer)
+  if(job.rec?.state==='recording')job.rec.stop()
+  job.stream?.getTracks().forEach(t=>t.stop())
+ }
+ be.useEffect(()=>()=>cancel(),[])
+ async function start(){
+  if(ref.current)return
+  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder)return notice('Voice recording needs a browser with microphone support.')
+  const job=ref.current={};tick(-1)
+  try{
+   const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}})
+   if(job!==ref.current){stream.getTracks().forEach(t=>t.stop());return}
+   job.stream=stream
+   const mime=['audio/mp4','audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported(t))
+   const rec=job.rec=new MediaRecorder(stream,mime?{mimeType:mime}:undefined),chunks=[]
+   rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)}
+   rec.onerror=()=>{if(ref.current===job){cancel();tick(null);notice('Recording failed. Please try again.')}}
+   rec.onstop=()=>{
+    if(ref.current!==job)return
+    cancel();tick(null)
+    if(!chunks.length)return notice('No audio captured. Record again.')
+    const type=(rec.mimeType||chunks[0].type).split(';')[0],ext=type==='audio/mp4'?'m4a':type==='audio/ogg'?'ogg':'webm'
+    choose(new File(chunks,'Voice message.'+ext,{type}))
+   }
+   rec.start();tick(0);const began=Date.now()
+   job.timer=setInterval(()=>{const sec=Math.floor((Date.now()-began)/1000);tick(sec);if(sec>=300&&rec.state==='recording')rec.stop()},250)
+  }catch(e){if(job===ref.current){cancel();tick(null);notice(e.name==='NotAllowedError'?'Allow microphone access in site settings.':'Microphone unavailable. Check your device and try again.')}}
+ }
+ if(elapsed===null)return hide?null:h('button',{type:'button',disabled:busy,'aria-label':'Record voice message',title:'Record voice message',onClick:start},h('svg',{width:21,height:21,viewBox:'0 0 24 24',stroke:'currentColor',fill:'none',strokeWidth:1.9,strokeLinecap:'round'},h('rect',{x:9,y:2,width:6,height:13,rx:3}),h('path',{d:'M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6'})))
+ return h('div',{className:'mmRecording'},h('button',{type:'button',onClick:()=>{cancel();tick(null)}},'Cancel'),h('b',null,elapsed<0?'Mic…':'● '+mmCallTime(elapsed)),h('button',{type:'button',disabled:elapsed<0,onClick:()=>{if(ref.current?.rec?.state==='recording')ref.current.rec.stop()}},'Stop'))
 }
 function mmAttachDock({file,choose,busy,notice,open,toggle,camera,pct,cancel}){
  const h=w.createElement,photo=w.useRef(null),music=w.useRef(null),files=w.useRef(null)
@@ -1031,16 +1097,69 @@ function MeetThread({demo,dial,id,active,person,avatar,run,write,busy,notice,pos
  h('button',{type:'button',className:'meetCam',disabled:busy,'aria-label':'Camera',title:'Camera',onClick:()=>{expand(false);toggle(false);pick(null);camera.current?.click()}},dmIcon('still',19)),h('button',{type:'button',className:'mmSmile','aria-label':'Emoji',title:'Emoji','aria-expanded':emoji,onClick:()=>{expand(false);toggle(!emoji);pick(null)}},dmIcon('smile',23)),
  h('textarea',{ref:field,rows:1,disabled:busy,maxLength:1000,value:text,'aria-label':'Message',placeholder:attachment?'Add a caption…':'Message…',onChange:e=>set(e.target.value),onKeyDown:e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();send(text)}}}),
  h('button',{type:'button',disabled:busy,'aria-label':'Attach music, photos or files',title:'Music, photos and files','aria-expanded':tray,onClick:()=>{pick(null);toggle(false);expand(!tray)}},dmIcon('paperclip',21)),
- (attachment||text.trim())?h('button',{className:'dmSend',disabled:busy,'aria-label':'Send message'},dmIcon('send',20)):btn('heart','Send a heart',()=>send('❤️')))))
+ h(mmVoice,{key:active.key,busy,choose,notice,hide:!!(attachment||text.trim())}), (attachment||text.trim())?h('button',{className:'dmSend',disabled:busy,'aria-label':'Send message'},dmIcon('send',20)):btn('heart','Send a heart',()=>send('❤️')))))
 }
 
 
 const mmTunes=['Sunset Drive','Moonlit Keys','Sunday Chai']
 const mmMusicFlag='[MeetMusic1]'
-function mmWave(samples){
+const mmMoods=['Chill','Dreamy','Upbeat','Lo-fi','Romantic','Focus','Dance','Acoustic']
+const mmNames='Amber Velvet Silver Golden Violet Soft Bright Hidden Midnight Summer Neon Warm Quiet Misty Wild Ocean Lazy Crystal Blue Scarlet Cosmic Peach Tender Sunny Little Electric Starlit Coastal Purple Secret Happy Honey'.split(' ')
+const mmEnds='Skies Waves Nights Rain Roads Hearts Dreams Streets Echoes Days Lights Drift Haze Heat Bloom Letters Tides Rides Breeze Trails Stars Gardens Hours Sunsets Chai Mountains Rivers Beats Lanes Memories Steps Shores'.split(' ')
+function mmScore(i){
+ let seed=Math.imul(i+77,2654435761)>>>0
+ function rand(n){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return Math.floor(seed*n/4294967296)}
+ const mood=i%8,bpm=[78,68,110,82,72,88,118,96][mood]+rand(13)
+ const scale=([0,3,5].includes(mood)?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11])
+ const base=45+rand(12),key=d=>base+scale[d%7]+12*Math.floor(d/7)
+ const changes=[[0,4,5,3],[0,5,3,4],[0,3,1,4],[5,3,0,4],[0,2,5,3],[3,4,2,5],[0,6,5,4],[0,1,3,4]][rand(8)]
+ const motif=Array.from({length:16},()=>rand(8)),swing=rand(4)*.028
+ return {mood,bpm,changes,motif,key,swing,rand}
+}
+for(let i=0;i<1024;i++)mmTunes.push(mmNames[i%32]+' '+mmEnds[Math.floor(i/32)])
+function mmArrange(i){
+ const {mood,bpm,changes,motif,key,swing,rand}=mmScore(i),sr=22050,beat=60/bpm,out=new Float32Array(Math.ceil(beat*64*sr))
+ function play(at,pitch,gain,decay,kind){
+  const pos=Math.floor(at*beat*sr),hz=440*2**((pitch-69)/12),end=Math.min(out.length-pos,sr*decay*4)
+  for(let j=0;j<end;j++){
+   const t=j/sr,x=6.2831853*hz*t
+   const v=kind===1?Math.sin(350*t+10*(1-Math.exp(-39*t))):kind===2?rand(2000)/1000-1:Math.sin(x)+(.1+mood*.032)*Math.sin(2.002*x)+.08*Math.sin(x*3)
+   out[pos+j]+=gain*v*Math.min(1,t*(kind?900:130))*Math.exp(-t/decay)
+  }
+ }
+ for(let bar=0;bar<16;bar++){
+  const root=changes[bar%4],at=bar*4
+  for(let j=0;j<4;j++)play(at+j*(mood===7?.5:.024),key(root+j*2),.074,beat*1.32)
+  play(at,key(root)-12,.23,beat*1.23)
+  if(bar%4!==3)play(at+2.5,key(root+4)-12,.14,beat*.54)
+  for(let k=0;k<8;k++){
+   const step=motif[(bar%2)*8+k],p=at+k*.5+(k%2?swing:0)
+   if((step<6||k===0)&&!(bar%4===3&&k>5))play(p,key(root+[0,2,4,7,5,2,4,0][step]+(bar>=8&&bar<12?7:0)),.154,beat*(k%2?.23:.43))
+   if(![1,4,5].includes(mood)&&bar>0){
+    if(k%4===0||mood===6&&k%2===0)play(p,0,.27,.096,1)
+    if(k%2)play(p,0,.046,.022,2)
+    if(k%4===2)play(p,0,.099,.061,2)
+   }
+  }
+ }
+ for(let j=0;j<sr;j++)out[out.length-1-j]*=j/sr
+ return mmWave(out)
+}
+function mmCatalog({song,setSong,busy}){
+ const h=w.createElement,[query,search]=be.useState(''),[mood,filter]=be.useState('All'),[limit,more]=be.useState(6)
+ const items=mmTunes.map((title,track)=>({title,track,m:track<3?'Featured':mmMoods[(track-3)%8]})).filter(x=>(mood==='All'||mood===x.m)&&(x.title+' '+x.m).toLowerCase().includes(query.trim().toLowerCase()))
+ return h('div',{className:'mmCatalog'},
+ h('b',null,'Meet Me instrumentals · '+mmTunes.length),
+ h('input',{type:'search','aria-label':'Search instrumentals',placeholder:'Search by title or mood',value:query,onChange:e=>{search(e.target.value);more(6)},onKeyDown:e=>{if(e.key==='Enter')e.preventDefault()}}),
+ h('div',{className:'meetTuneChoices'},['All',...mmMoods].map(m=>h('button',{key:m,type:'button','aria-pressed':m===mood,onClick:()=>{filter(m);more(6)}},m))),
+ h('div',{className:'mmTracks'},items.slice(0,limit).map(({title,track,m})=>h('button',{key:track,type:'button',disabled:busy,'aria-pressed':song?.track===track,onClick:()=>setSong({title,track})},dmIcon('note',16),title,h('small',null,m,song?.track===track?' ✓':''))),
+ !items.length&&h('small',null,'No matches. Try a different mood or title.'),
+ items.length>limit&&h('button',{type:'button',onClick:()=>more(limit+12)},'More tracks')))
+}
+function mmWave(samples,rate=22050){
  const buf=new ArrayBuffer(44+samples.length*2),v=new DataView(buf)
  function tag(i,t){for(const c of t)v.setUint8(i++,c.charCodeAt(0))}
- tag(0,'RIFF');v.setUint32(4,buf.byteLength-8,true);tag(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,22050,true);v.setUint32(28,44100,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,samples.length*2,true)
+ tag(0,'RIFF');v.setUint32(4,buf.byteLength-8,true);tag(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);tag(36,'data');v.setUint32(40,samples.length*2,true)
  for(let i=0;i<samples.length;i++)v.setInt16(44+i*2,Math.round(Math.max(-1,Math.min(1,samples[i]))*32767),true)
  return new Blob([buf],{type:'audio/wav'})
 }
@@ -1080,11 +1199,32 @@ function mmMusicUrl(song){return song.path?Hh+song.path:mmTune(song.track)}
 function mmSongPlayer({song,src,start=0}){
  const h=w.createElement,player=w.useRef(null)
  be.useEffect(()=>{if(player.current&&player.current.readyState)player.current.currentTime=start},[start])
- const url=src||mmMusicUrl(song)
+ const [local,save]=be.useState(null),generated=song.track>=3
+ be.useEffect(()=>{if(!generated)return
+ let link,worker,workerURL,disposed=false
+ const el=player.current
+ function done(blob){if(disposed||link)return;link=URL.createObjectURL(blob);save({track:song.track,link});worker?.terminate()}
+ function prepare(){
+  if(link||worker)return
+  try{
+   const code=[mmWave.toString(),mmScore.toString(),mmArrange.toString(),'onmessage=e=>postMessage(mmArrange(e.data))'].join('\n')
+   workerURL=URL.createObjectURL(new Blob([code],{type:'text/javascript'}))
+   worker=new Worker(workerURL)
+   worker.onmessage=e=>done(e.data)
+   worker.onerror=()=>{if(!disposed)done(mmArrange(song.track-3))}
+   worker.postMessage(song.track-3)
+  }catch{done(mmArrange(song.track-3))}
+ }
+ if(!window.IntersectionObserver||!el)prepare()
+ const watcher=window.IntersectionObserver&&el?new IntersectionObserver(entries=>{if(entries.some(v=>v.isIntersecting)){prepare();watcher.disconnect()}},{rootMargin:'120px'}):null
+ watcher?.observe(el)
+ return()=>{disposed=true;worker?.terminate();if(workerURL)URL.revokeObjectURL(workerURL);watcher?.disconnect();if(link)URL.revokeObjectURL(link)}
+ },[song.track])
+ const url=generated?(local?.track===song.track?local.link:undefined):src||mmMusicUrl(song)
  return h('div',{className:'meetSong',onTouchStart:e=>e.stopPropagation(),onTouchEnd:e=>e.stopPropagation()},
  h('b',null,dmIcon('note',17),song.title),h('audio',{key:url,ref:player,src:url,controls:true,preload:'none',onLoadedMetadata:e=>{if(start)e.target.currentTime=start},
- onPlay:e=>{if(e.target.currentTime<start||e.target.currentTime>=start+30)e.target.currentTime=start;document.querySelectorAll('.meetSong audio').forEach(a=>{if(a!==e.target)a.pause()})},
- onTimeUpdate:e=>{if(src&&e.target.currentTime>=start+30){e.target.pause();e.target.currentTime=start}}}))
+ onPlay:e=>{if(e.target.currentTime<start||e.target.currentTime>=start+300)e.target.currentTime=start;document.querySelectorAll('.meetSong audio').forEach(a=>{if(a!==e.target)a.pause()})},
+ onTimeUpdate:e=>{if(src&&e.target.currentTime>=start+300){e.target.pause();e.target.currentTime=start}}}))
 }
 function mmAddMusic({song,setSong,busy,notice}){
  const h=w.createElement,[open,expand]=be.useState(!!song),[url,show]=be.useState(''),[duration,time]=be.useState(0),input=w.useRef(null)
@@ -1096,8 +1236,7 @@ function mmAddMusic({song,setSong,busy,notice}){
  },[song?.file])
  return h('div',{className:'meetAddTune'},
  h('button',{type:'button',disabled:busy,className:'soft',onClick:()=>expand(!open),'aria-expanded':open},dmIcon('note',18),song?'Music · '+song.title:'Add music'),
- open&&h('div',null,h('div',{className:'meetTuneChoices'},mmTunes.map((title,track)=>h('button',{key:title,disabled:busy,type:'button','aria-pressed':song?.track===track,onClick:()=>setSong({track,title})},title)),
- h('button',{type:'button',disabled:busy,onClick:()=>input.current.click()},'Upload song')),
+ open&&h('div',null,h(mmCatalog,{song,setSong,busy}),h('div',{className:'meetTuneChoices'}, h('button',{type:'button',disabled:busy,onClick:()=>input.current.click()},'Upload song')),
  h('input',{hidden:true,ref:input,type:'file',accept:'audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac',onChange:e=>{
    const file=e.target.files[0];e.target.value=''
    if(!file)return
@@ -1105,9 +1244,9 @@ function mmAddMusic({song,setSong,busy,notice}){
    setSong({file,start:0,title:file.name.replace(/\.[^.]+$/,'').slice(0,80)||'My song'})
  }}),
  song&&(!song.file||url)&&h(mmSongPlayer,{song,src:song.file?url:'',start:song.start||0}),
- song?.file&&duration>30&&h('label',null,'Clip · '+song.start+'s – '+(song.start+30)+'s',h('input',{type:'range',min:0,max:Math.floor(duration-30),value:song.start,disabled:busy,onChange:e=>setSong({...song,start:+e.target.value})})),
+ song?.file&&duration>300&&h('label',null,'Clip · '+song.start+'s – '+(song.start+300)+'s',h('input',{type:'range',min:0,max:Math.floor(duration-300),value:song.start,disabled:busy,onChange:e=>setSong({...song,start:+e.target.value})})),
  song&&h('button',{type:'button',className:'pink',disabled:busy,onClick:()=>setSong(null)},'Remove music'),
- h('small',null,'Use music you can share. Up to 30 seconds of an uploaded song will be public.')))
+ h('small',null,'Use music you can share. Up to 5 minutes of your uploaded song will be public.')))
 }
 async function mmSaveSong(song,uid,caption){
  if(!song)return caption
@@ -1118,11 +1257,11 @@ async function mmSaveSong(song,uid,caption){
    const ctx=new AudioContext()
    try{
     const decoded=await ctx.decodeAudioData(await song.file.arrayBuffer())
-    const seconds=Math.min(30,decoded.duration-song.start)
+    const seconds=Math.min(300,decoded.duration-song.start)
     if(seconds<=0)throw Error('Choose a different start time.')
-    const mix=new OfflineAudioContext(1,Math.ceil(seconds*22050),22050),src=mix.createBufferSource()
+    const mix=new OfflineAudioContext(1,Math.ceil(seconds*16000),16000),src=mix.createBufferSource()
     src.buffer=decoded;src.connect(mix.destination);src.start(0,song.start,seconds)
-    const wav=mmWave((await mix.startRendering()).getChannelData(0))
+    const wav=mmWave((await mix.startRendering()).getChannelData(0),16000)
     const {error}=await Su.upload(meta.path,wav,{contentType:'audio/wav'})
     if(error)throw Error('Song upload failed. Try a built-in track or check audio storage permissions.')
    }finally{await ctx.close().catch(()=>{})}
@@ -3575,9 +3714,9 @@ function mmTone(incoming){
   if(!ctx||ctx.state!=='running')return
   const notes=incoming?[523,659,784,659]:[440,480]
   notes.forEach((freq,i)=>{
-   const osc=ctx.createOscillator(),gain=ctx.createGain(),start=ctx.currentTime+(incoming?.17*i:0),len=incoming?.32:1.05
+   const osc=ctx.createOscillator(),gain=ctx.createGain(),start=ctx.currentTime+(incoming?.17*i:0),len=incoming?.32:1.45
    osc.frequency.value=freq
-   gain.gain.setValueAtTime(.001,start);gain.gain.exponentialRampToValueAtTime(incoming?.105:.033,start+.03);gain.gain.exponentialRampToValueAtTime(.001,start+len)
+   gain.gain.setValueAtTime(.001,start);gain.gain.exponentialRampToValueAtTime(incoming?.105:.065,start+.03);gain.gain.exponentialRampToValueAtTime(.001,start+len)
    osc.connect(gain);gain.connect(ctx.destination);osc.start(start);osc.stop(start+len+.03);nodes.push(osc)
   })
  }
@@ -3632,7 +3771,7 @@ function mmCalls(uid,demo,db,notice){
    return()=>{document.removeEventListener('pointerdown',arm);document.removeEventListener('keydown',arm)}
  },[uid,demo])
  be.useEffect(()=>{
-   if(state?.phase==='Incoming call'||state?.phase==='Ringing…')return mmTone(state.incoming)
+   if(['Incoming call','Calling…','Ringing…'].includes(state?.phase)){mmPrimeTone();return mmTone(state.incoming)}
  },[state?.phase])
  function draw(c,phase){
    if(c===ref.current){if(phase)c.phase=phase;if(phase==='Connected'&&!c.started)c.started=Date.now();render({...c})}
@@ -4127,7 +4266,9 @@ body:has(.mmLensFull[open]){overflow:hidden}
 [data-theme=night] .dmDotWrap>i{border-color:#191b29}
 @media(max-width:720px){[data-theme=night] nav{background:#191b29;border-color:#333548}.mmTopTools .mmMode{display:none}.mmFrontBar{gap:6px}.mmFrontBar .mmMode{width:30px;height:30px}.mmFrontBar .brand{font-size:19px!important}}
 @media(prefers-reduced-motion:reduce){.mmRTC .callBtns .yes{animation:none}}</style>
-  </head>
+  <style>
+.mmCatalog{display:grid;gap:10px;margin:10px 0;min-width:0}.mmCatalog input[type=search]{width:100%;border:1px solid #9282da66;background:transparent;color:inherit;border-radius:14px;padding:10px}.mmTracks{max-height:180px;overflow:auto;display:grid;gap:3px}.mmTracks button{display:flex;align-items:center;gap:9px;color:inherit;background:transparent;font-size:14px;padding:10px;border-radius:10px}.mmTracks button:is(:hover,[aria-pressed=true]){background:#8464ed23}.mmTracks small{margin-left:auto}.dmCompose{position:relative}.dmCompose:has(.mmRecording)>:not(.mmRecording){display:none}.mmRecording{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:36px;color:#da3966}.mmRecording button{background:#ece7ff;color:#5836bc;padding:7px 11px;border-radius:16px;font-weight:600}.dmCompose>button[aria-label="Record voice message"]{color:inherit;display:grid;place-items:center}
+</style></head>
   <body>
     <div id="root"></div>
   </body>
