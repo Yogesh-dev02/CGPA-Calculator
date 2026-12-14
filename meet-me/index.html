@@ -4870,6 +4870,62 @@ html[data-theme="day"] body #root main section.box.stories #strip > button {
 :root[data-theme="night"] .mmStage video,:root[data-theme="night"] .mmStage img{background:#10111b!important}
 :root[data-theme="night"] .mmControls button{color:#eef0ff!important}
 </style>
+
+<style id="meet-me-home-theme-fix">
+/* Home screen: make the stories strip and post composer match the active theme. */
+html[data-theme="night"] body #root main .stories,
+html[data-theme="night"] body #root main section.box.stories,
+html[data-theme="night"] body #root main .stories #strip {
+  background:#191b29!important;background-color:#191b29!important;
+  color:#f3f4fc!important;border-color:#303344!important;
+}
+html[data-theme="night"] body #root main .stories #strip>button {
+  color:#f3f4fc!important;background:transparent!important;
+}
+html[data-theme="night"] body #root main .stories #strip>button>div {
+  border-color:transparent!important;
+}
+html[data-theme="night"] body #root main .stories #strip>button>div>.avatar,
+html[data-theme="night"] body #root main .stories #strip>button .avatar {
+  border-color:#191b29!important;
+}
+html[data-theme="night"] body #root main .stories #strip>button.mmSeen>div,
+html[data-theme="night"] body #root main .stories #strip>button.mmOwnStory.mmSeen>.mmOwnStoryAvatar {
+  background:#fff!important;background-image:none!important;
+  box-shadow:0 0 0 1px #fff!important;
+}
+html[data-theme="day"] body #root main .stories,
+html[data-theme="day"] body #root main section.box.stories,
+html[data-theme="day"] body #root main .stories #strip {
+  background:#fff!important;background-color:#fff!important;color:#171923!important;
+}
+html[data-theme="day"] body #root main .stories #strip>button {color:#171923!important}
+html[data-theme="day"] body #root main .stories #strip>button.mmSeen>div,
+html[data-theme="day"] body #root main .stories #strip>button.mmOwnStory.mmSeen>.mmOwnStoryAvatar {
+  background:#fff!important;background-image:none!important;
+  box-shadow:0 0 0 1px #d7d9e0!important;
+}
+/* The composer action is a surface, not a white input, in Night mode. */
+html[data-theme="night"] body #root main .composer {
+  background:#191b29!important;border-color:#303344!important;color:#f3f4fc!important;
+}
+html[data-theme="night"] body #root main .composer button:first-of-type {
+  background:#222537!important;color:#b9beda!important;border:1px solid #3b4057!important;
+}
+html[data-theme="night"] body #root main .composer button:not(:first-of-type) {
+  background:transparent!important;
+}
+html[data-theme="day"] body #root main .composer {
+  background:#fff!important;color:#171923!important;
+}
+html[data-theme="day"] body #root main .composer button:first-of-type {
+  background:#f5f6fb!important;color:#737789!important;
+}
+/* Keep the own-story add badge legible against either avatar ring. */
+html[data-theme="night"] body #root main .stories #strip>button.mmOwnStory .mmOwnStoryAvatar>em {
+  border-color:#191b29!important;
+}
+</style>
 </head>
   <body>
     <div id="root"></div>
