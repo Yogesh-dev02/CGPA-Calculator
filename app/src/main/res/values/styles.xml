@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.MeetMe" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:navigationBarColor">#15132D</item>
+        <item name="android:colorAccent">#7046EF</item>
+        <item name="android:windowBackground">#F7F7FE</item>
+    </style>
+</resources>
