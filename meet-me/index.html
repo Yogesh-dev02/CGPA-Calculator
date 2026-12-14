@@ -5127,6 +5127,50 @@ html[data-theme="night"] body #root main .stories #strip>button.mmOwnStory .mmOw
   }
 }
 </style>
+
+<style id="meet-me-own-story-hard-override">
+/* Strong, specific override for the actual Your story avatar wrapper. */
+html body #strip > button.mmOwnStory > div.mmOwnStoryAvatar {
+  display: grid !important;
+  width: 50px !important;
+  height: 50px !important;
+  min-width: 50px !important;
+  min-height: 50px !important;
+  max-width: 50px !important;
+  max-height: 50px !important;
+  padding: 2px !important;
+  box-sizing: border-box !important;
+  border-radius: 50% !important;
+  overflow: visible !important;
+}
+html body #strip > button.mmOwnStory > div.mmOwnStoryAvatar > span.avatar {
+  display: grid !important;
+  width: 46px !important;
+  height: 46px !important;
+  min-width: 46px !important;
+  min-height: 46px !important;
+  max-width: 46px !important;
+  max-height: 46px !important;
+  border: 1px solid #fff !important;
+  box-sizing: border-box !important;
+  border-radius: 50% !important;
+  overflow: hidden !important;
+}
+html body #strip > button.mmOwnStory {
+  flex: 0 0 56px !important;
+  width: 56px !important;
+  min-width: 56px !important;
+  max-width: 56px !important;
+}
+html body #strip > button.mmOwnStory > div.mmOwnStoryAvatar > em {
+  width: 18px !important;
+  height: 18px !important;
+  min-width: 18px !important;
+  max-width: 18px !important;
+  right: -1px !important;
+  bottom: -1px !important;
+}
+</style>
 </head>
   <body>
     <div id="root"></div>
