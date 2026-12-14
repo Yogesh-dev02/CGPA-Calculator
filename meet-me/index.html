@@ -5520,5 +5520,47 @@ html body #root main section.box.stories #strip > button.mmOwnStory > div.mmOwnS
 [data-theme=night] .mmSnapDock>button.active{background:#30284c;color:#c7b8ff}
 [data-theme=night] .mmSnapDock>button.mmDockCamera{border-color:#191b29}
 }
-</style></body>
+</style>
+<style id="meet-me-camera-dock-polish">
+/* Center and balance the Create Post camera button in the mobile dock. */
+@media (max-width:720px) {
+  .mmSnapDock { align-items:center !important; }
+  .mmSnapDock > button.mmDockCamera {
+    position:relative !important;
+    z-index:2 !important;
+    display:grid !important;
+    place-items:center !important;
+    flex:0 0 56px !important;
+    width:56px !important;
+    min-width:56px !important;
+    max-width:56px !important;
+    height:56px !important;
+    min-height:56px !important;
+    max-height:56px !important;
+    box-sizing:border-box !important;
+    margin-top:-15px !important;
+    padding:0 !important;
+    border:3px solid #fff !important;
+    border-radius:18px !important;
+    background:var(--grad) !important;
+    color:#fff !important;
+    line-height:0 !important;
+    box-shadow:0 4px 12px #6745df35 !important;
+    transform:none !important;
+  }
+  .mmSnapDock > button.mmDockCamera svg {
+    display:block !important;
+    width:25px !important;
+    height:25px !important;
+    flex:none !important;
+    margin:0 !important;
+    stroke:currentColor !important;
+    stroke-width:1.9 !important;
+  }
+}
+[data-theme="night"] .mmSnapDock > button.mmDockCamera {
+  border-color:#191b29 !important;
+}
+</style>
+</body>
 </html>
