@@ -80,21 +80,26 @@
 })();
 
 self.addEventListener('push',event=>{
+ let topic='activity'
+ try{topic=event.data?.json()?.topic||'activity'}catch{}
+ const labels={message:'New message',photo:'New photo in Messages',music:'New song in Messages',file:'New file in Messages',video:'New video in Messages',call:'Incoming call',reaction:'New message reaction',like:'Someone liked your post',comment:'New comment on your post',follow:'You have a new follower',block:'Account privacy update'}
+ const path=['message','photo','music','file','video','call','reaction'].includes(topic)?'#messages':'#notifications'
+ const body=Object.prototype.hasOwnProperty.call(labels,topic)?labels[topic]:'You have new activity. Tap to view.'
  event.waitUntil(self.registration.showNotification('Meet Me',{
-   body:'You have new activity. Tap to view.',
-   icon:'./meet-192.png',tag:'meet-me-activity',data:{path:'#notifications'}
+   body,icon:'./meet-192.png',tag:'meet-me-'+topic,renotify:true,data:{path}
  }))
 })
 self.addEventListener('notificationclick',event=>{
  event.notification.close()
  event.waitUntil((async()=>{
-   const target=new URL('#notifications',self.registration.scope)
+   const path=event.notification.data?.path==='#messages'?'#messages':'#notifications'
+   const target=new URL(path,self.registration.scope)
    const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true})
    for(const win of windows){
      const url=new URL(win.url)
      if(url.origin!==target.origin||url.pathname!==target.pathname)continue
      await win.focus()
-     win.postMessage({type:'meet-open-alerts'})
+     win.postMessage({type:'meet-open-alerts',path})
      return
    }
    await self.clients.openWindow(target.href)
