@@ -92,7 +92,7 @@ self.addEventListener('push',event=>{
  const test=topic==='test',call=topic==='call'
  const tag=test?'meet-me-test-'+Date.now():call?'meet-me-ring':'meet-me-'+(path==='#messages'?'message':'activity')
  const title=test?'Meet Me · Push test':call?'Meet Me · Incoming call':'Meet Me'
- const options={body:test?'This browser received the server test.':body,tag,renotify:true,icon:'./notification-small.png',badge:'./notification-small.png',data:{path},requireInteraction:test||call,vibrate:call?[400,180,400,180,400]:[160,80,160]}
+ const options={body:test?'This browser received the server test.':body,tag,renotify:true,icon:'./meet-192.png',badge:'./notification-small.png',data:{path},requireInteraction:test||call,vibrate:call?[400,180,400,180,400]:[160,80,160]}
  let shown=false
  try{
   try{await self.registration.showNotification(title,options)}
