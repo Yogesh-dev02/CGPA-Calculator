@@ -16,12 +16,18 @@ function valid(endpoint:string){
   return h==="fcm.googleapis.com"||h==="updates.push.services.mozilla.com"||h==="web.push.apple.com"||h.endsWith(".push.apple.com")||h.endsWith(".notify.windows.com")||h.endsWith(".notify.windows.net")
  }catch{return false}
 }
-async function send(device:{endpoint:string,subscription_keys:any},keys:{publicKey:string,privateKey:string},topic:string){
+async function send(device:{endpoint:string,subscription_keys:any},keys:{publicKey:string,privateKey:string},topic:string,notice?:{sender?:string,preview?:string}){
  const endpoint=device.endpoint
  if(!valid(endpoint))throw new Error("Invalid push provider")
  const sub=device.subscription_keys
+ const payload={topic,
+  ...(topic==="message"&&notice?{
+   sender:typeof notice.sender==="string"?notice.sender.slice(0,60):"",
+   preview:typeof notice.preview==="string"?notice.preview.slice(0,140):""
+  }:{})
+ }
  const options={TTL:topic==="call"?35:3600,urgency:"high" as const,vapidDetails:{subject:origin+"/meet-me/",publicKey:keys.publicKey,privateKey:keys.privateKey}}
- const packet=webpush.generateRequestDetails({endpoint,keys:sub||undefined},sub?JSON.stringify({topic}):null,options)
+ const packet=webpush.generateRequestDetails({endpoint,keys:sub||undefined},sub?JSON.stringify(payload):null,options)
  const headers=new Headers(packet.headers as Record<string,string>)
  headers.delete("content-length")
  const result=await fetch(endpoint,{method:"POST",headers,body:packet.body?new Uint8Array(packet.body):new Uint8Array(),redirect:"error",signal:AbortSignal.timeout(8000)})
@@ -88,7 +94,8 @@ Deno.serve(async(req)=>{
    if(!Array.isArray(body.members))return reply({},400)
    const {data,error}=await db.from("mm_push_devices").select("endpoint,subscription_keys").in("member",body.members)
    if(error)return reply({},503)
-   const results=await Promise.allSettled(data.map(d=>send(d,keys,body.topic||"activity")))
+   const notice={sender:typeof body.sender==="string"?body.sender.slice(0,60):"",preview:typeof body.preview==="string"?body.preview.slice(0,140):""}
+   const results=await Promise.allSettled(data.map(d=>send(d,keys,body.topic||"activity",notice)))
    return reply({failed:results.filter(r=>r.status==="rejected").length})
   }
   if(body.action==="key")return reply({key:keys.publicKey})
