@@ -4694,13 +4694,23 @@ html[data-theme="day"] body #root main section.box.stories #strip > button {
   background: transparent !important;
 }
 
-/* Viewed stories: remove the gradient ring completely. */
-#root main section.box.stories #strip > button.mmSeen > div {
+/* Viewed stories: remove every ring layer, including nested avatar wrappers. */
+#root main section.box.stories #strip > button.mmSeen > div,
+#root main section.box.stories #strip > button.mmSeen > div * {
   background: transparent !important;
-  padding: 0 !important;
+  background-image: none !important;
+  box-shadow: none !important;
 }
-#root main section.box.stories #strip > button.mmSeen > div > .avatar {
+#root main section.box.stories #strip > button.mmSeen > div {
+  padding: 0 !important;
   border: 0 !important;
+  outline: 0 !important;
+}
+#root main section.box.stories #strip > button.mmSeen img,
+#root main section.box.stories #strip > button.mmSeen .avatar {
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
 }
 </style>
 </head>
