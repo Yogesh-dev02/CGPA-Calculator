@@ -4926,6 +4926,47 @@ html[data-theme="night"] body #root main .stories #strip>button.mmOwnStory .mmOw
   border-color:#191b29!important;
 }
 </style>
+
+<style id="meet-me-compact-story-circles">
+/* Compact Instagram-style story avatars: smaller circles and tighter spacing. */
+#root main section.box.stories #strip {
+  gap:12px!important;
+  min-height:88px!important;
+  padding:0 2px 3px!important;
+  align-items:flex-start!important;
+}
+#root main section.box.stories #strip>button {
+  flex:0 0 70px!important;
+  width:70px!important;min-width:70px!important;max-width:70px!important;
+  gap:5px!important;font-size:11px!important;line-height:1.15!important;
+}
+#root main section.box.stories #strip>button>div,
+#root main section.box.stories #strip>button>.mmOwnStoryAvatar {
+  width:64px!important;height:64px!important;
+  min-width:64px!important;min-height:64px!important;
+  box-sizing:border-box!important;padding:3px!important;
+  border-radius:50%!important;
+}
+#root main section.box.stories #strip>button>div>.avatar,
+#root main section.box.stories #strip>button>div>img,
+#root main section.box.stories #strip>button>.mmOwnStoryAvatar>.avatar,
+#root main section.box.stories #strip>button>.mmOwnStoryAvatar>img {
+  width:100%!important;height:100%!important;
+  min-width:0!important;min-height:0!important;
+  object-fit:cover!important;border-radius:50%!important;
+}
+#root main section.box.stories #strip>button>div>em,
+#root main section.box.stories #strip>button>.mmOwnStoryAvatar>em {
+  width:20px!important;height:20px!important;min-width:20px!important;
+  right:-1px!important;bottom:-1px!important;
+}
+@media(max-width:520px){
+  #root main section.box.stories #strip{gap:10px!important;min-height:86px!important}
+  #root main section.box.stories #strip>button{flex-basis:68px!important;width:68px!important;min-width:68px!important;max-width:68px!important}
+  #root main section.box.stories #strip>button>div,
+  #root main section.box.stories #strip>button>.mmOwnStoryAvatar{width:62px!important;height:62px!important;min-width:62px!important;min-height:62px!important}
+}
+</style>
 </head>
   <body>
     <div id="root"></div>
