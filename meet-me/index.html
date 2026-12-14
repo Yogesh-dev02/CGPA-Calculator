@@ -5055,32 +5055,27 @@ html[data-theme="night"] body #root main .stories #strip>button.mmOwnStory .mmOw
   box-shadow:0 0 0 1px #d7d9e0!important;
 }
 </style>
-</head>
-  <body>
-    <div id="root"></div>
-  </body>
-</html>
 
-
-/* Apply the same black seen ring to the current user's own story. */
-#root main section.box.stories #strip > button.mmOwnStory.mmSeen > div {
-  background: #fff !important;
-  background-image: none !important;
-  box-shadow: 0 0 0 1px #d7d9e0 !important;
+<style id="meet-me-story-size-hotfix">
+/* Compact story circles: this rule is intentionally last inside <head>. */
+#root main section.box.stories #strip > button {
+  flex: 0 0 62px !important;
+  width: 62px !important;
+  min-width: 62px !important;
+  max-width: 62px !important;
+  gap: 5px !important;
+  overflow: visible !important;
 }
-
-<style id="meet-me-story-avatar-final-size">
-/* Final override: compact story avatar with a thin, even ring. */
 #root main section.box.stories #strip > button > div,
 #root main section.box.stories #strip > button > .mmOwnStoryAvatar {
-  width: 66px !important;
-  height: 66px !important;
-  min-width: 66px !important;
-  min-height: 66px !important;
-  max-width: 66px !important;
-  max-height: 66px !important;
-  box-sizing: border-box !important;
+  width: 54px !important;
+  height: 54px !important;
+  min-width: 54px !important;
+  min-height: 54px !important;
+  max-width: 54px !important;
+  max-height: 54px !important;
   padding: 2px !important;
+  box-sizing: border-box !important;
   border-radius: 50% !important;
   display: grid !important;
   place-items: center !important;
@@ -5092,9 +5087,11 @@ html[data-theme="night"] body #root main .stories #strip>button.mmOwnStory .mmOw
   height: 100% !important;
   min-width: 0 !important;
   min-height: 0 !important;
-  box-sizing: border-box !important;
+  max-width: none !important;
+  max-height: none !important;
   border: 1px solid #fff !important;
   border-radius: 50% !important;
+  box-sizing: border-box !important;
   object-fit: cover !important;
 }
 #root main section.box.stories #strip > button.mmSeen > div,
@@ -5106,13 +5103,32 @@ html[data-theme="night"] body #root main .stories #strip>button.mmOwnStory .mmOw
 #root main section.box.stories #strip > button.mmOwnStory > .mmOwnStoryAvatar > em {
   right: -1px !important;
   bottom: -1px !important;
-  width: 21px !important;
-  height: 21px !important;
-  min-width: 21px !important;
-  border-width: 2px !important;
+  width: 19px !important;
+  height: 19px !important;
+  min-width: 19px !important;
+  max-width: 19px !important;
+  border: 2px solid #fff !important;
+  box-sizing: border-box !important;
 }
 #root main section.box.stories #strip > button.mmOwnStory > .mmOwnStoryAvatar > em svg {
-  width: 12px !important;
-  height: 12px !important;
+  width: 11px !important;
+  height: 11px !important;
+}
+#root main section.box.stories #strip { min-height: 72px !important; gap: 9px !important; }
+@media (max-width:520px) {
+  #root main section.box.stories #strip > button {
+    flex-basis: 58px !important; width: 58px !important; min-width: 58px !important; max-width: 58px !important;
+  }
+  #root main section.box.stories #strip > button > div,
+  #root main section.box.stories #strip > button > .mmOwnStoryAvatar {
+    width: 50px !important; height: 50px !important;
+    min-width: 50px !important; min-height: 50px !important;
+    max-width: 50px !important; max-height: 50px !important;
+  }
 }
 </style>
+</head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>
