@@ -562,7 +562,7 @@ function mm2048Move(board,dir){
  if(empty.length){const [y,x]=empty[Math.floor(Math.random()*empty.length)];g[y][x]=Math.random()<.9?2:4}
  return g
 }
-function MeetOnlineTtt({uid,username}){
+function MeetOnlineTtt({uid,username,onBack}){
  const h=w.createElement,[code,setCode]=be.useState(""),[room,setRoom]=be.useState(""),[role,setRole]=be.useState(""),[board,setBoard]=be.useState(()=>Array(9).fill("")),[turn,setTurn]=be.useState("X"),[status,setStatus]=be.useState(""),[opponent,setOpponent]=be.useState(""),[busy,setBusy]=be.useState(false),[error,setError]=be.useState("");
  const channel=be.useRef(null),active=be.useRef(false),latest=be.useRef({board:Array(9).fill(""),turn:"X"});
  latest.current={board,turn};
@@ -583,7 +583,7 @@ function MeetOnlineTtt({uid,username}){
    ch.on("broadcast",{event:"game"},async({payload})=>{
     if(!active.current||!payload||payload.from===uid)return;
     if(payload.action==="hello"){
-     setOpponent(payload.name||"Opponent");
+     setOpponent(payload.name||"Opponent");setStatus("Connected · playing with "+(payload.name||"opponent"));
      if(side==="X"){
       const current=latest.current;
       await ch.send({type:"broadcast",event:"game",payload:{action:"state",from:uid,name:username||"Player",board:current.board,turn:current.turn}});
@@ -626,7 +626,7 @@ function MeetOnlineTtt({uid,username}){
  be.useEffect(()=>()=>{active.current=false;if(channel.current)Ze.removeChannel(channel.current)},[]);
  const btn=(label,fn,cls="soft",disabled=false)=>h("button",{type:"button",className:cls,onClick:fn,disabled},label);
  return h("section",{className:"box stack mmOnlineGame"},
-  h("div",{className:"row mmGameTop"},btn("← All games",()=>{leave();window.dispatchEvent(new CustomEvent("mm-game-back"))}),h("b",null,"Online Tic-Tac-Toe"),room&&btn("Leave room",leave)),
+  h("div",{className:"row mmGameTop"},btn("← All games",()=>{leave();onBack()}),h("b",null,"Online Tic-Tac-Toe"),room&&btn("Leave room",leave)),
   !room?h(w.Fragment,null,h("p",null,"Play live with another Meet Me member. Both players must be signed in and online."),h("label",null,"Room code"),h("input",{value:code,onChange:e=>setCode(e.target.value.toUpperCase().replace(/[^A-F0-9]/g,"").slice(0,6)),placeholder:"Enter 6-character code",maxLength:6,autoCapitalize:"characters"}),h("div",{className:"row",style:{flexWrap:"wrap"}},btn(busy?"Connecting…":"Create a room",create,"primary",busy),btn(busy?"Connecting…":"Join a room",join,"soft",busy||code.length!==6)))
   :h(w.Fragment,null,h("div",{className:"mmGameRoomCode"},h("small",null,"Share this room code with your friend"),h("b",null,room),btn("Copy code",()=>navigator.clipboard?.writeText(room).then(()=>setStatus("Room code copied")).catch(()=>setError("Could not copy the room code.")),"soft")),h("p",{className:"mmGameStatus"},winner?(winner===role?"You win! 🎉":winner==="draw"?"It’s a draw!":"Your friend wins!"):"Your mark: "+role+" · Turn: "+turn),h("p",{className:"mmGameStatus"},status),h("div",{className:"mmTttGrid"},board.map((v,i)=>h("button",{key:i,className:"mmTttCell",disabled:!!v||!!winner||turn!==role||!opponent,onClick:()=>move(i)},v))),winner&&role==="X"&&btn("Play again",restart,"primary"),h("small",null,opponent?"Playing against @"+opponent:"Waiting for your friend to join. Share the code above.")),
   error&&h("p",{role:"alert",className:"pink"},error)
@@ -650,7 +650,7 @@ function MeetGames({uid,username}){
   :h("div",{className:"box stack mmGameBoard"},
    h("div",{className:"row mmGameTop"},button("← All games",()=>setGame("menu")),h("b",null,game==="ttt"?"Tic-Tac-Toe":game==="memory"?"Memory Match":"2048 Puzzle"),button("↻ Restart",()=>game==="ttt"?resetTtt():game==="memory"?resetMemory():reset2048())),
    game==="ttt"?h(w.Fragment,null,h("p",{className:"mmGameStatus"},winner?(winner==="draw"?"It’s a draw!":"Player "+winner+" wins!"):"Player "+turn+"’s turn"),h("div",{className:"mmTttGrid"},cells.map((v,i)=>h("button",{key:i,onClick:()=>pickCell(i),disabled:!!v||!!winner,className:"mmTttCell"},v))),winner&&button("Play again",resetTtt,"primary"))
-   :game==="online"?h(MeetOnlineTtt,{uid,username}):game==="memory"?h(w.Fragment,null,h("div",{className:"row mmGameStats"},h("span",null,"Moves: ",moves),h("span",null,"Pairs: ",matched.length," / 8")),h("div",{className:"mmMemoryGrid"},deck.map(c=>h("button",{key:c.id,className:"mmMemoryCard",onClick:()=>flipCard(c.id),disabled:matched.includes(c.v)},flips.includes(c.id)||matched.includes(c.v)?c.v:"?",h("small",null,flips.includes(c.id)||matched.includes(c.v)?" ":"Tap")))),done&&h("p",{className:"mmGameStatus"},"You matched every pair! 🎉"))
+   :game==="online"?h(MeetOnlineTtt,{uid,username,onBack:()=>setGame("menu")}):game==="memory"?h(w.Fragment,null,h("div",{className:"row mmGameStats"},h("span",null,"Moves: ",moves),h("span",null,"Pairs: ",matched.length," / 8")),h("div",{className:"mmMemoryGrid"},deck.map(c=>h("button",{key:c.id,className:"mmMemoryCard",onClick:()=>flipCard(c.id),disabled:matched.includes(c.v)},flips.includes(c.id)||matched.includes(c.v)?c.v:"?",h("small",null,flips.includes(c.id)||matched.includes(c.v)?" ":"Tap")))),done&&h("p",{className:"mmGameStatus"},"You matched every pair! 🎉"))
    :h(w.Fragment,null,h("div",{className:"row mmGameStats"},h("span",null,"Score: ",score),h("span",null,"Best target: 2048")),h("div",{className:"mm2048Grid"},grid.flatMap((r,y)=>r.map((v,x)=>h("div",{key:y+"-"+x,className:"mm2048Cell "+(v?"v"+Math.min(v,2048):"")},v||"")))),h("div",{className:"mm2048Controls"},button("↑",()=>slide("up")),h("div",null,button("←",()=>slide("left")),button("↓",()=>slide("down")),button("→",()=>slide("right")))),h("small",null,"Use arrow keys or the on-screen buttons."))
   )
  )
