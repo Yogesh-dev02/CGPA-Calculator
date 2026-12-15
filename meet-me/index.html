@@ -1134,7 +1134,39 @@ async function mmGetFile(row,signal,progress){
  signal.throwIfAborted()
  return new Blob(chunks,{type:d.kind==='File'?'application/octet-stream':d.mime})
 }
+function mmChatViewer({d,url,pct,failed,retry,exit}){
+ const h=w.createElement,ref=w.useRef(null),[bad,broken]=be.useState(false),[zoom,enlarge]=be.useState(false)
+ be.useLayoutEffect(()=>{
+  const el=ref.current,prev=document.activeElement,log=el.closest('.dmLog'),top=log?.scrollTop
+  const token=crypto.randomUUID()
+  el.showModal()
+  try{history.pushState({...history.state,mmChatView:token},'',location.href)}catch{}
+  function pop(){exit()}
+  window.addEventListener('popstate',pop)
+  return()=>{
+   window.removeEventListener('popstate',pop)
+   el.querySelector('video')?.pause()
+   el.close()
+   if(history.state?.mmChatView===token)history.back()
+   if(prev?.isConnected)prev.focus({preventScroll:true})
+   if(log&&top!=null)log.scrollTop=top
+  }
+ },[])
+ const video=d.kind==='Video'
+ return h('dialog',{ref,className:'mmChatView','aria-label':video?'Video viewer':'Photo viewer',onCancel:e=>{e.preventDefault();exit()},onClick:e=>{e.stopPropagation();if(e.target===e.currentTarget)exit()}},
+ h('div',{className:'mmViewHead'},h('button',{type:'button','aria-label':'Close viewer',onClick:exit},'✕'),
+ h('span',null,d.kind),url&&h('a',{href:url,download:d.name},'Download')),
+ h('div',{className:'mmViewFrame'+(zoom?' mmZoomed':''),onClick:e=>{if(e.target===e.currentTarget)exit()}},
+ !url?failed?h('button',{type:'button',onClick:retry},'Unavailable · Retry'):h('span',{role:'status'},'Loading '+d.kind.toLowerCase()+' · '+(pct||0)+'%'):
+ bad?h('span',{role:'alert'},'Preview unavailable. Download to open this file.'):
+ video?h('video',{src:url,controls:true,playsInline:true,autoPlay:true,onError:()=>broken(true)}):
+ h('button',{type:'button',className:'mmViewImage','aria-label':zoom?'Zoom out':'Zoom in',onClick:()=>enlarge(v=>!v)},h('img',{src:url,alt:d.name,onError:()=>broken(true)}))),
+ d.caption&&h('div',{className:'mmViewCaption'},d.caption))
+}
 function mmSharedFile({row}){
+ const [view,show]=be.useState(false)
+ function open(){show(true);if(!url&&!task.current)load()}
+ function close(){show(false);if(!url)task.current?.abort()}
  const h=w.createElement,d=row.data,[url,setUrl]=be.useState(''),[pct,progress]=be.useState(null),[failed,fail]=be.useState(false)
  const task=w.useRef(null),blob=w.useRef(null)
  async function load(){
@@ -1151,14 +1183,18 @@ function mmSharedFile({row}){
    if((d.kind==='Photo'||(d.kind==='Music'&&d.name.startsWith('Voice message.')))&&d.size<=4194304)load()
    return()=>{task.current?.abort();task.current=null;if(blob.current)URL.revokeObjectURL(blob.current)}
  },[row.id])
+ const media=d.kind==='Photo'||d.kind==='Video'
+ const info=h('b',null,dmIcon(d.kind==='Music'?'note':'paperclip',17),d.kind==='Music'&&d.name.startsWith('Voice message.')?'Voice message':d.kind,' · ',mmFmt(d.size))
  return h('div',{className:'meetShared',onDoubleClick:e=>e.stopPropagation(),onTouchEnd:e=>e.stopPropagation()},
- h('b',null,dmIcon(d.kind==='Music'?'note':'paperclip',17),d.kind==='Music'&&d.name.startsWith('Voice message.')?'Voice message':d.kind,' · ',mmFmt(d.size)),
- h('span',null,d.name),
- url&&d.kind==='Photo'&&h('img',{src:url,alt:d.name}),
+ media?h('button',{type:'button',className:'mmChatPreview',onClick:open,'aria-label':'Open '+d.kind.toLowerCase()+' full screen'},
+ info,h('span',null,d.name),
+ url?d.kind==='Photo'?h('img',{src:url,alt:d.name}):h('span',{className:'mmVideoStill'},h('video',{src:url,muted:true,playsInline:true,preload:'metadata'}),h('i',null,'▶')):
+ h('strong',null,pct!==null?'Opening · '+pct+'%':failed?'Unavailable · Retry':d.kind==='Video'?'▶ Play video':'Open photo'),
+ d.caption&&h('span',null,d.caption)):h(w.Fragment,null,info,h('span',null,d.name)),
  url&&d.kind==='Music'&&h('audio',{controls:true,preload:'metadata',src:url}),
- url&&d.kind==='Video'&&h('video',{controls:true,playsInline:true,src:url}),
- url?h('a',{href:url,download:d.name},'Download'):h('button',{type:'button',onClick:pct===null?load:()=>task.current?.abort()},pct!==null?pct+'% · Cancel':failed?'Unavailable · Retry':d.kind==='Music'?'Load song':d.kind==='File'?'Get file':'Load '+d.kind.toLowerCase()),
- d.caption&&h('div',null,d.caption))
+ url?h('a',{href:url,download:d.name},'Download'):media?(pct!==null&&h('button',{type:'button',onClick:()=>task.current?.abort()},'Cancel')):h('button',{type:'button',onClick:pct===null?load:()=>task.current?.abort()},pct!==null?pct+'% · Cancel':failed?'Unavailable · Retry':d.kind==='Music'?'Load song':'Get file'),
+ !media&&d.caption&&h('div',null,d.caption),
+ view&&h(mmChatViewer,{d,url,pct,failed,retry:load,exit:close}))
 }
 function mmVoice({choose,notice,busy,hide}){
  const h=w.createElement,ref=w.useRef(null),[elapsed,tick]=be.useState(null)
@@ -4729,7 +4765,7 @@ be.useEffect(()=>{
  return()=>{window.removeEventListener('hashchange',route);navigator.serviceWorker?.removeEventListener('message',pushed)}
 },[g,mmReady])
 be.useEffect(()=>{
- const back=()=>{if(l.current)return true;if(j){z('');return true}if(S==='Messages'&&oe.length){Ie([]);return true}if(S!=='Home'&&g&&mmReady){Le('Home');return true}if(!g&&G!=='Sign in'&&G!=='New password'){te('Sign in');return true}return false}
+ const back=()=>{const viewer=document.querySelector('dialog.mmChatView[open]');if(viewer){viewer.querySelector('button').click();return true}if(l.current)return true;if(j){z('');return true}if(S==='Messages'&&oe.length){Ie([]);return true}if(S!=='Home'&&g&&mmReady){Le('Home');return true}if(!g&&G!=='Sign in'&&G!=='New password'){te('Sign in');return true}return false}
  window.meetBack=back;return()=>{if(window.meetBack===back)delete window.meetBack}
 },[S,j,oe.length,g,G,mmReady])
 const mmStatus=mmSocial(g,f,b);const [dial,callPanel]=mmCalls(g,f,b,Ne);const W=yt&&w.createElement("div",{role:"status",className:"toast"},yt);if(!g||G==="New password")return w.createElement("section",{className:"login mmWelcome"},w.createElement(MeetAuthArt,null),w.createElement("form",{className:"box stack",onSubmit:_=>{_.preventDefault();let{email:H,password:Re,full_name:Ye}=Object.fromEntries(new FormData(_.target));We(async()=>{if(!Ze)throw Error("Online accounts require the Supabase project setup.");if(G==="New password")await mmRecoverPassword(g,Re),te("Sign in"),Ne("Password updated");else if(G==="Reset password")ua(await Ze.auth.resetPasswordForEmail(H,{redirectTo:location.origin+location.pathname})),Ne("Check your email for a reset link.");else if(G==="Create account"){if(!Ye.trim())throw Error("Enter your name");const Lt=await Ze.rpc("meet_me_ready");if(Lt.error||!Lt.data)throw Error("Registration is pending database setup. Please try again later.");ua(await Ze.auth.signUp({email:H,password:Re,options:{emailRedirectTo:location.origin+location.pathname,data:{full_name:Ye.trim()}}})).session||Ne("Confirm your email to sign in."),te("Sign in")}else await mmSignIn(H,Re)})}},w.createElement("div",{className:"mmFrontBar"},w.createElement(Ch,null),w.createElement(mmTheme,{compact:true}),w.createElement(mmInstall,{notice:Ne,front:true})),w.createElement("h2",null,"Connect. Share. Discover."),Ze&&w.createElement(w.Fragment,null,w.createElement("h3",null,G),G==="Create account"&&w.createElement("small",null,"Choose a username after you sign up."),G==="Create account"&&w.createElement("input",{required:!0,name:"full_name",placeholder:"Full name"}),G!=="New password"&&w.createElement("input",{required:!0,type:G==="Sign in"?"text":"email",name:"email",autoCapitalize:"none",autoCorrect:"off",autoComplete:G==="Sign in"?"username":"email",placeholder:G==="Sign in"?"Username or email":"Email"}),G!=="Reset password"&&w.createElement(mmPassword,{key:G,mode:G}),w.createElement("button",{className:"primary",disabled:Ke},G),["Sign in","Create account","Reset password"].filter(_=>_!==G).map(_=>w.createElement("button",{key:_,type:"button",onClick:()=>te(_)},_))),w.createElement("button",{type:"button",className:"mmGetBtn",onClick:()=>mmSend(location.origin+location.pathname,"Meet Me",Ne)},"Share app"),w.createElement("small",null,"New members choose a username on first sign-in. The owner can review signups, public activity, reports and total message counts. Members can find you by exact user ID and see public activity. Only the owner can browse all registered accounts. Chats are visible to participants and database administrators. Uploaded media links are public.")),W);if(!Z)return w.createElement("section",{className:"login"},w.createElement("div",{className:"box stack"},w.createElement(Ch,null),"Loading your profile…",w.createElement("p",null,"If this takes a while, check your connection and reload."),w.createElement("button",{onClick:()=>Ze.auth.signOut()},"Sign out")),W);if(!mmReady)return w.createElement(mmSetup,{key:g,person:Z,users:b.users,exit:()=>Ze.auth.signOut(),finish:name=>{p(old=>({...old,users:old.users.map(u=>u.id===g?{...u,username:name}:u)}));Ne('Welcome, @'+name+'!')}});const se=_=>b.users.find(H=>H.id===_)||directoryCache.find(H=>H.id===_)||{full_name:"Former member",username:"unknown"},pe=b.rows.filter(_=>_.kind==="block"&&_.actor===g).map(_=>_.target),_e=b.rows.filter(_=>!pe.includes(_.actor)).sort((_,H)=>Date.parse(H.created_at)-Date.parse(_.created_at)),Y=_=>_e.filter(H=>H.kind===_),ae=_=>Y(_).filter(H=>H.actor===g),zt=_=>ae("follow").find(H=>H.target===_),nn=Y("post"),Yt=Y("story").filter(_=>Date.now()-Date.parse(_.created_at)<HS&&(_.actor===g||!!zt(_.actor))),contactIds=new Set(_e.flatMap(a=>a.kind==='message'&&a.members.includes(g)?a.members:a.kind==='follow'&&a.actor===g?[a.target]:a.kind==='follow'&&a.target===g?[a.actor]:[])),xt=b.users.filter(_=>_.id!==g&&!pe.includes(_.id)&&contactIds.has(_.id)),Oe=mmStatus.alerts.concat(_e.filter(_=>_.actor!==g&&(_.kind==="follow"&&_.target===g||(_.kind==="message"&&dmRead(_).type!=="seen")||["like","comment"].includes(_.kind)&&nn.some(H=>H.id===_.parent&&H.actor===g)))).filter(a=>Date.now()-Date.parse(a.created_at)<86400000).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at)),Mt=Oe.filter(_=>Date.parse(_.created_at)>re).length,ca=[...new Set(nn.flatMap(_=>_.body.match(/#[\p{L}\d_]+/gu)||[]))].map(_=>({tag:_,list:nn.filter(H=>H.body.includes(_))})).sort((_,H)=>H.list.length-_.list.length);function Le(_,H="",Re=""){
@@ -5739,6 +5775,25 @@ article.box .actions button[aria-label="Share"]:hover{transform:translateY(-2px)
  #root .mmSnapDock .active .mmDockLabel{font-weight:750}
  #root .mmSnapDock>button i{top:0;right:calc(50% - 23px)}
 }
+</style>
+<style id="meet-chat-viewer">
+.meetShared .mmChatPreview{display:grid;text-align:left;gap:7px;min-width:0;max-width:100%;overflow-wrap:anywhere;background:transparent;text-decoration:none;color:inherit;font-weight:400}
+.mmChatPreview b{display:flex;align-items:center;gap:6px}
+.mmChatPreview strong{padding:14px;border-radius:12px;background:#80809029;text-align:center}
+.mmVideoStill{position:relative;display:grid;place-items:center;background:#111;border-radius:13px}
+.mmVideoStill video{pointer-events:none}
+.mmVideoStill i{position:absolute;color:white;background:#0009;padding:12px 16px;border-radius:50%;font-style:normal}
+html:has(dialog.mmChatView[open]),body:has(dialog.mmChatView[open]){overflow:hidden}
+dialog.mmChatView[open]{position:fixed;inset:0;margin:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);box-sizing:border-box;width:100%;max-width:none;height:100vh;height:100dvh;max-height:none;background:#08080c;color:white;border:0;border-radius:0;display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:contain;animation:none;white-space:normal;text-align:center}
+.mmChatView::backdrop{background:black}
+.mmChatView .mmViewHead{display:flex;align-items:center;padding:6px 12px;gap:12px;flex:none;font-size:16px;font-weight:600}
+.mmChatView .mmViewHead button,.mmChatView .mmViewHead a,.mmChatView .mmViewFrame>button:not(.mmViewImage){color:#fff;background:#ffffff1c;padding:12px;border-radius:24px;min-width:44px;min-height:44px;text-decoration:none}
+.mmChatView .mmViewHead a{margin-left:auto;font-size:14px}
+.mmChatView .mmViewFrame{flex:1;display:grid;place-items:center;min-height:0;grid-template:100% / 100%;overflow:auto;overscroll-behavior:contain}
+.mmChatView .mmViewImage{background:transparent;display:block;width:100%;height:100%;border:0;padding:0;cursor:zoom-in;touch-action:manipulation}
+.mmChatView .mmZoomed .mmViewImage{width:200%;height:200%;place-self:start;cursor:zoom-out}
+dialog.mmChatView .mmViewFrame :is(img,video){display:block;width:100%;height:100%;max-height:none;max-width:none;border-radius:0;object-fit:contain;min-height:0;min-width:0}
+.mmChatView .mmViewCaption{max-height:20dvh;overflow:auto;padding:14px 18px;overflow-wrap:anywhere;font-size:15px}
 </style>
 </body>
 </html>
