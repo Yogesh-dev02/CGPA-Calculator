@@ -5555,8 +5555,57 @@ html body #root main section.box.stories #strip > button.mmOwnStory > div.mmOwnS
 </style>
 <style id="meet-me-verified-blue-tick">.mmVerifiedTick{display:inline-flex;align-items:center;justify-content:center;vertical-align:middle;margin-left:6px;width:17px;height:17px;border-radius:50%;background:#1877f2;color:#fff;font-size:12px;font-weight:900;line-height:1;box-shadow:0 0 0 2px var(--surface,#fff)}</style><style>
 .mmIdSearch{margin-top:12px;min-width:0}.mmIdSearch form{display:flex;align-items:center;gap:8px;margin:0 0 9px}.mmIdSearch form input{flex:1;min-width:0;width:0;padding:12px 14px;border-radius:14px;font-size:16px}.mmIdSearch form button.primary{flex:none;width:auto;padding:12px 16px}.mmIdSearch .member{display:flex;gap:8px;align-items:center;justify-content:space-between}.mmIdSearch .person{min-width:0;overflow-wrap:anywhere}.mmIdSearch .soft{flex:none}.mmIdSearch button:disabled{opacity:.64}
-</style></head>
+</style><style id="mmRocketOpening">
+#mmLift{position:fixed;inset:0;z-index:2147483646;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 50% 82%,#8851fe 0%,#4023ae 32%,#17104e 63%,#090829 100%);animation:mlReveal 1.8s linear both;touch-action:none}
+#mmLift .mlStars{position:absolute;inset:-10% 0;width:100%;height:110%;animation:mlStarsDown 1.52s ease-in both}
+#mmLift .mlOrbit{position:absolute;top:87%;left:50%;width:170vmax;height:170vmax;transform:translateX(-50%);background:linear-gradient(#704aee,#21125e 8%);border-radius:50%;box-shadow:0 -2px 5px #fff,0 -9px 32px #59deff,0 -28px 100px #c892ff,inset 0 8px 38px #a69eff}
+#mmLift .mlShip{position:absolute;width:clamp(92px,17vh,145px);left:50%;top:42%;animation:mlFlight 1.54s both;filter:drop-shadow(0 0 18px #9f8aff99)}
+#mmLift .mlShip svg{width:100%;height:auto;display:block;overflow:visible}
+#mmLift .mlFire{transform-origin:70px 140px;animation:mlIgnition .12s ease-in-out infinite alternate;filter:drop-shadow(0 5px 7px #48e7ff)}
+#mmLift .mlName{position:absolute;top:64%;left:0;width:100%;text-align:center;color:white;font:900 clamp(32px,6vh,52px)/1.1 system-ui,sans-serif;letter-spacing:-.06em;animation:mlName 1.48s both}
+#mmLift .mlName span{color:#99efff}
+@keyframes mlFlight{0%{opacity:0;transform:translate(-50%,-32%) scale(.8)}20%{opacity:1;transform:translate(-50%,-51%)}40%{transform:translate(-50%,-47%);animation-timing-function:cubic-bezier(.55,0,.88,.55)}100%{transform:translate(-50%,calc(-100% - 53vh))}}
+@keyframes mlIgnition{from{transform:scale(.86,.66)}to{transform:scale(1,1.05)}}
+@keyframes mlName{0%{opacity:0;transform:translateY(8px)}25%,79%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-12px)}}
+@keyframes mlStarsDown{0%,42%{transform:none}100%{transform:translateY(9%)}}
+@keyframes mlReveal{0%,80%{opacity:1}100%{opacity:0;visibility:hidden}}
+@media(prefers-reduced-motion:reduce){#mmLift{display:none}}
+</style>
+</head>
   <body>
+<div id="mmLift" aria-hidden="true">
+<svg class="mlStars" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMid slice" fill="white"><circle cx="27" cy="29" r="2" opacity=".3"/><circle cx="298" cy="135" r="1" opacity=".4"/><circle cx="569" cy="275" r="1" opacity=".5"/><circle cx="840" cy="449" r="1" opacity=".6"/><circle cx="114" cy="657" r="1" opacity=".7"/><circle cx="385" cy="899" r="2" opacity=".8"/><circle cx="656" cy="184" r="1" opacity=".3"/><circle cx="927" cy="494" r="1" opacity=".4"/><circle cx="201" cy="838" r="1" opacity=".5"/><circle cx="472" cy="225" r="1" opacity=".6"/><circle cx="743" cy="637" r="2" opacity=".7"/><circle cx="17" cy="92" r="1" opacity=".8"/><circle cx="288" cy="572" r="1" opacity=".3"/><circle cx="559" cy="95" r="1" opacity=".4"/><circle cx="830" cy="643" r="1" opacity=".5"/><circle cx="104" cy="234" r="2" opacity=".6"/><circle cx="375" cy="850" r="1" opacity=".7"/><circle cx="646" cy="509" r="1" opacity=".8"/><circle cx="917" cy="202" r="1" opacity=".3"/><circle cx="191" cy="920" r="1" opacity=".4"/><circle cx="462" cy="681" r="2" opacity=".5"/><circle cx="733" cy="476" r="1" opacity=".6"/><circle cx="7" cy="305" r="1" opacity=".7"/><circle cx="278" cy="168" r="1" opacity=".8"/><circle cx="549" cy="65" r="1" opacity=".3"/><circle cx="820" cy="987" r="2" opacity=".4"/><circle cx="94" cy="952" r="1" opacity=".5"/><circle cx="365" cy="951" r="1" opacity=".6"/><circle cx="636" cy="984" r="1" opacity=".7"/><circle cx="907" cy="60" r="1" opacity=".8"/><circle cx="181" cy="161" r="2" opacity=".3"/><circle cx="452" cy="296" r="1" opacity=".4"/><circle cx="723" cy="465" r="1" opacity=".5"/><circle cx="994" cy="668" r="1" opacity=".6"/><circle cx="268" cy="905" r="1" opacity=".7"/><circle cx="539" cy="185" r="2" opacity=".8"/><circle cx="810" cy="490" r="1" opacity=".3"/><circle cx="84" cy="829" r="1" opacity=".4"/><circle cx="355" cy="211" r="1" opacity=".5"/><circle cx="626" cy="618" r="1" opacity=".6"/><circle cx="897" cy="68" r="2" opacity=".7"/><circle cx="171" cy="543" r="1" opacity=".8"/><circle cx="442" cy="61" r="1" opacity=".3"/><circle cx="713" cy="604" r="1" opacity=".4"/><circle cx="984" cy="190" r="1" opacity=".5"/><circle cx="258" cy="801" r="2" opacity=".6"/><circle cx="529" cy="455" r="1" opacity=".7"/><circle cx="800" cy="143" r="1" opacity=".8"/><circle cx="74" cy="856" r="1" opacity=".3"/><circle cx="345" cy="612" r="1" opacity=".4"/><circle cx="616" cy="402" r="2" opacity=".5"/><circle cx="887" cy="226" r="1" opacity=".6"/><circle cx="161" cy="84" r="1" opacity=".7"/><circle cx="432" cy="967" r="1" opacity=".8"/><circle cx="703" cy="893" r="1" opacity=".3"/><circle cx="974" cy="853" r="2" opacity=".4"/><circle cx="248" cy="847" r="1" opacity=".5"/><circle cx="519" cy="875" r="1" opacity=".6"/><circle cx="790" cy="937" r="1" opacity=".7"/><circle cx="64" cy="42" r="1" opacity=".8"/><circle cx="335" cy="172" r="2" opacity=".3"/><circle cx="606" cy="336" r="1" opacity=".4"/><circle cx="877" cy="534" r="1" opacity=".5"/><circle cx="151" cy="766" r="1" opacity=".6"/><circle cx="422" cy="41" r="1" opacity=".7"/><circle cx="693" cy="341" r="2" opacity=".8"/><circle cx="964" cy="675" r="1" opacity=".3"/><circle cx="238" cy="52" r="1" opacity=".4"/><circle cx="509" cy="454" r="1" opacity=".5"/><circle cx="780" cy="890" r="1" opacity=".6"/><circle cx="54" cy="369" r="2" opacity=".7"/><circle cx="325" cy="873" r="1" opacity=".8"/><circle cx="596" cy="420" r="1" opacity=".3"/><circle cx="867" cy="1" r="1" opacity=".4"/>
+<path d="M362 308l3 10 10 3-10 3-3 10-3-10-10-3 10-3zM603 484l2 7 7 2-7 2-2 7-2-7-7-2 7-2zM461 152l2 8 8 2-8 2-2 8-2-8-8-2 8-2z"/></svg>
+<div class="mlOrbit"></div>
+<div class="mlShip">
+<svg viewBox="0 0 140 230" fill="none" width="140" height="230">
+<defs>
+<linearGradient id="mlHull"><stop stop-color="#9ba6fa"/><stop offset=".27" stop-color="white"/><stop offset=".54" stop-color="#f5f7ff"/><stop offset="1" stop-color="#8592f4"/></linearGradient>
+<linearGradient id="mlWing" x2="1" y2="1"><stop stop-color="#fac0ff"/><stop offset=".45" stop-color="#995bff"/><stop offset="1" stop-color="#5232ce"/></linearGradient>
+<linearGradient id="mlGlass" x2=".7" y2="1"><stop stop-color="#64f5ff"/><stop offset=".45" stop-color="#4586fb"/><stop offset="1" stop-color="#3627b2"/></linearGradient>
+<linearGradient id="mlFire" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".22" stop-color="#9ffbff"/><stop offset=".6" stop-color="#5d9aff"/><stop offset="1" stop-color="#945bff" stop-opacity="0"/></linearGradient>
+</defs>
+<g class="mlFire"><path d="M52 139Q49 164 70 226Q91 164 88 139Z" fill="url(#mlFire)"/><path d="M60 139Q58 158 70 183Q82 158 80 139Z" fill="white"/></g>
+<path d="M47 87Q14 98 16 149L47 126M93 87Q126 98 124 149L93 126" fill="url(#mlWing)" stroke="#b69aff" stroke-width="1.5"/>
+<path d="M52 127L48 143Q70 149 92 143L88 127" fill="#5556bd"/>
+<path d="M70 7C35 37 31 87 47 129Q70 137 93 129C109 87 105 37 70 7Z" fill="url(#mlHull)"/>
+<path d="M70 7Q54 21 47 42Q70 36 93 42Q86 21 70 7Z" fill="url(#mlWing)"/>
+<circle cx="70" cy="71" r="21" fill="#a3aeff"/><circle cx="70" cy="70" r="18" fill="url(#mlGlass)" stroke="#fafcff" stroke-width="3"/>
+<path d="M60 68Q62 61 69 60" stroke="white" stroke-width="4" stroke-linecap="round"/>
+<path d="M70 99Q57 125 70 154Q83 125 70 99" fill="url(#mlWing)"/>
+</svg></div>
+<div class="mlName">Meet<span>Me</span></div>
+</div>
+<script>
+(function(){
+ const el=document.getElementById('mmLift')
+ if(location.hash||matchMedia('(prefers-reduced-motion: reduce)').matches){el.remove();return}
+ const clear=()=>el.remove()
+ el.addEventListener('animationend',e=>{if(e.target===el)clear()})
+ el.addEventListener('click',clear)
+ setTimeout(clear,2200)
+})()
+</script>
 
 <div id="root"></div>
   
