@@ -43,9 +43,10 @@ public class MainActivity extends Activity {
             return insets.consumeSystemWindowInsets();
         });
         web = new WebView(this);
+        web.setBackgroundColor(0xFFF7F7FE);
         WebSettings prefs = web.getSettings();
         prefs.setJavaScriptEnabled(true);
-        prefs.setUserAgentString(prefs.getUserAgentString()+" MeetMeAndroid/1.1");
+        prefs.setUserAgentString(prefs.getUserAgentString()+" MeetMeAndroid/1.2");
         prefs.setMediaPlaybackRequiresUserGesture(false);
         prefs.setDomStorageEnabled(true);
         prefs.setAllowFileAccess(false);
