@@ -358,170 +358,200 @@ function mmVideoRecorder({choose,busy,notice}){
  recording?h('button',{type:'button',className:'primary',onClick:stop},'Stop recording'):h('button',{type:'button',className:'primary',disabled:busy,onClick:()=>{setClip(old=>{if(old?.url)URL.revokeObjectURL(old.url);return null});choose(null);start()}},clip?'Record again':'Start recording')),
  error&&h('small',{role:'alert',style:{color:'#c62848'}},error)))
 }
+async function mmKeepPhoto(input,notice){
+ try{
+ if(/MeetMeAndroid\/1\.[12]\b/.test(navigator.userAgent))throw Error('Install Meet Me 1.3 to save to Gallery.')
+ let file=input
+ if(typeof input==='string'){
+   const res=await fetch(input,{referrerPolicy:'no-referrer'})
+   if(!res.ok)throw Error()
+   file=await res.blob()
+ }
+ if(!/^image\/(png|jpeg|webp)$/i.test(file.type))throw Error()
+ const name='MeetMe-'+Date.now()+'.'+file.type.split('/')[1].replace('jpeg','jpg')
+ if(navigator.userAgent.includes('MeetMeAndroid/')){
+   if(file.size>24000000)throw Error('Photo too large for Gallery. Open in Chrome to download.')
+   const data=await new Promise((yes,no)=>{const reader=new FileReader();reader.onload=()=>yes(reader.result.split(',')[1]);reader.onerror=no;reader.readAsDataURL(file)})
+   if(prompt('MeetMe.SavePhoto',data)!=='queued')throw Error('Could not save. Try again.')
+   return
+ }
+ const photo=new File([file],name,{type:file.type})
+ if(/iPhone|iPad|iPod/.test(navigator.userAgent)&&navigator.canShare?.({files:[photo]})&&navigator.userActivation?.isActive){
+  await navigator.share({files:[photo]});return
+ }
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(photo);link.download=name;document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),60000)
+ notice('Download requested · Check Downloads')
+ }catch(e){if(e.name!=='AbortError')notice(e.name==='Error'&&e.message||'Could not save photo. Please try again.')}
+}
 function mmCamera({file,choose,busy,notice,trigger}){
- const h=w.createElement,video=w.useRef(null),stream=w.useRef(null),rev=w.useRef(0),dialog=w.useRef(null),canvas=w.useRef(null),source=w.useRef(null),input=w.useRef(null)
- const swipe=w.useRef(null),clock=w.useRef(null),rail=w.useRef(null),photos=w.useRef({}),gallery=w.useRef(null),holdRecorder=w.useRef(null),holdAudio=w.useRef(null),holdChunks=w.useRef([]),holdStarted=w.useRef(false),holdIgnoreClick=w.useRef(false),holdLimit=w.useRef(null),holdDelay=w.useRef(null)
- const [mode,setMode]=be.useState(''),[facing,face]=be.useState('user'),[filter,setFilter]=be.useState('Original'),[preview,show]=be.useState(''),[error,fail]=be.useState('')
- const [amount,strength]=be.useState(100),[delay,timer]=be.useState(0),[count,tick]=be.useState(0),[grid,lines]=be.useState(false),[before,compare]=be.useState(false),[holdRecording,setHoldRecording]=be.useState(false)
- const names=Object.keys(mmLooks),live=mode==='live',editing=mode==='edit',active=live||editing,fx=mmFx(filter,before?0:amount)
- function cancel(){clearInterval(clock.current);clock.current=null;tick(0)}
- function stop(){
-   rev.current++;cancel();clearTimeout(holdLimit.current)
-   if(holdRecorder.current?.state==='recording')holdRecorder.current.stop()
-   holdAudio.current?.getTracks().forEach(t=>t.stop());holdAudio.current=null;holdRecorder.current=null;setHoldRecording(false)
-   stream.current?.getTracks().forEach(t=>t.stop());stream.current=null
-   if(video.current)video.current.srcObject=null
- }
- async function startHoldVideo(){
-   if(!live||!stream.current||holdRecorder.current)return
-   holdStarted.current=true;holdIgnoreClick.current=true
-   try{
-     if(!window.MediaRecorder||!navigator.mediaDevices?.getUserMedia)throw Error('Video recording is not supported in this browser.')
-     const mic=await navigator.mediaDevices.getUserMedia({audio:true,video:false})
-     if(!holdStarted.current||!stream.current){mic.getTracks().forEach(t=>t.stop());return}
-     holdAudio.current=mic
-     const combined=new MediaStream([...stream.current.getVideoTracks(),...mic.getAudioTracks()])
-     const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(x=>MediaRecorder.isTypeSupported?.(x))
-     const rec=new MediaRecorder(combined,mime?{mimeType:mime}:undefined);holdChunks.current=[]
-     rec.ondataavailable=e=>{if(e.data?.size)holdChunks.current.push(e.data)}
-     rec.onstop=()=>{
-       clearTimeout(holdLimit.current);holdAudio.current?.getTracks().forEach(t=>t.stop());holdAudio.current=null;holdRecorder.current=null;setHoldRecording(false)
-       const type=rec.mimeType||'video/webm',blob=new Blob(holdChunks.current,{type})
-       if(blob.size){const ext=type.includes('mp4')?'mp4':'webm';choose(new File([blob],'meet-me-story-'+Date.now()+'.'+ext,{type,lastModified:Date.now()}));close()}
-     }
-     holdRecorder.current=rec;rec.start(250);setHoldRecording(true)
-     holdLimit.current=setTimeout(()=>stopHoldVideo(),60000)
-   }catch(e){holdStarted.current=false;holdIgnoreClick.current=false;setHoldRecording(false);holdAudio.current?.getTracks().forEach(t=>t.stop());holdAudio.current=null;notice(e?.name==='NotAllowedError'?'Allow microphone access to record a video story.':e?.message||'Could not start video recording.')}
- }
- function stopHoldVideo(){
-   holdStarted.current=false;clearTimeout(holdLimit.current)
-   if(holdRecorder.current?.state==='recording')holdRecorder.current.stop()
- }
- function close(){
-   stop();source.current=null;setMode('');fail('');compare(false);setFilter('Original');strength(100);dialog.current?.close()
-   if(canvas.current)canvas.current.width=1
- }
- be.useEffect(()=>{
-   const hide=()=>{if(document.hidden&&(stream.current||mode==='loading'))close()}
-   document.addEventListener('visibilitychange',hide)
-   return ()=>document.removeEventListener('visibilitychange',hide)
- },[mode])
- be.useEffect(()=>()=>{stop();source.current=null},[])
- be.useEffect(()=>{
-   if(!file?.type.startsWith('image/')){show('');return}
-   const url=URL.createObjectURL(file);show(url);return()=>URL.revokeObjectURL(url)
- },[file])
- be.useEffect(()=>{
-   if(!active)return
-   function draw(){
-     const el=live?video.current:source.current
-     if(!el)return
-     const width=live?el.videoWidth:el.width,height=live?el.videoHeight:el.height,size=Math.min(width,height)
-     if(!size)return
-     for(const item of Object.values(photos.current)){
-       if(item)item.getContext('2d').drawImage(el,(width-size)/2,(height-size)/2,size,size,0,0,96,96)
-     }
-   }
-   draw();if(live){const id=setInterval(draw,600);return()=>clearInterval(id)}
- },[mode])
- be.useEffect(()=>{
-   if(!active)return
-   const el=rail.current?.querySelector('[aria-pressed=true]')
-   if(el)rail.current.scrollTo({left:el.offsetLeft-(rail.current.clientWidth-el.offsetWidth)/2,behavior:'smooth'})
- },[filter,mode])
- function begin(){
-   stop();fail('');compare(false);setMode('loading')
-   if(!dialog.current.open)dialog.current.showModal()
-   return rev.current
- }
- async function openCamera(side){
-   const version=begin();face(side)
-   try{
-     const media=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:side},width:{ideal:1920},height:{ideal:1440}}})
-     if(version!==rev.current){media.getTracks().forEach(t=>t.stop());return}
-     stream.current=media;video.current.srcObject=media;await video.current.play()
-     if(version===rev.current){face(media.getVideoTracks?.()[0]?.getSettings?.().facingMode||side);setMode('live')}
-   }catch(e){
-     if(version!==rev.current)return
-     stop();setMode('error');fail('Allow camera access or choose a photo from your gallery.')
-   }
- }
- function edit(el,width,height,mirror=false){
-   if(!width||!height){fail('Wait for the camera preview and try again.');return}
-   const src=canvas.current,scale=Math.min(1,2048/Math.max(width,height))
-   src.width=Math.max(1,Math.round(width*scale));src.height=Math.max(1,Math.round(height*scale))
-   const ctx=src.getContext('2d')
-   ctx.fillStyle='white';ctx.fillRect(0,0,src.width,src.height)
-   if(mirror){ctx.translate(src.width,0);ctx.scale(-1,1)}
-   ctx.drawImage(el,0,0,src.width,src.height)
-   source.current=src;stop();fail('');compare(false);setMode('edit')
- }
- function capture(){
-   if(clock.current!==null){cancel();return}
-   const snap=()=>{const v=video.current;if(v&&stream.current)edit(v,v.videoWidth,v.videoHeight,facing==='user')}
-   if(!delay){snap();return}
-   let left=delay;tick(left)
-   clock.current=setInterval(()=>{left--;tick(left);if(!left){cancel();snap()}},1000)
- }
- async function loadPhoto(image){
-   const version=begin(),url=URL.createObjectURL(image)
-   try{
-     const img=new Image();img.src=url;await img.decode()
-     if(version===rev.current)edit(img,img.naturalWidth,img.naturalHeight)
-   }catch{if(version===rev.current){setMode('error');fail('Could not open this photo. Try a different image.')}}
-   finally{URL.revokeObjectURL(url)}
- }
- function save(){
-   const version=rev.current;setMode('saving')
-   const bad=()=>{setMode('edit');fail('Could not save photo. Try again.')}
-   try{
-    const src=source.current,out=document.createElement('canvas');out.width=src.width;out.height=src.height
-    const ctx=out.getContext('2d')
-    ctx.drawImage(src,0,0);mmBake(ctx,out.width,out.height,filter,amount)
-    out.toBlob(blob=>{
-     if(version!==rev.current)return
-     if(!blob){bad();return}
-     choose(new File([blob],'meet-me-'+Date.now()+'.jpg',{type:'image/jpeg'}));close()
-    },'image/jpeg',.93)
-   }catch{bad()}
- }
- function select(name){setFilter(name);strength(100);compare(false)}
- function move(by){select(names[(names.indexOf(filter)+by+names.length)%names.length])}
- function flip(){return openCamera(facing==='user'?'environment':'user')}
- function btn(label,fn,cls='soft',content=label,props={}){return h('button',{key:label,type:'button',title:label,'aria-label':label,className:cls,disabled:busy,onClick:fn,...props},content)}
- function photoInput(ref,capture){return h('input',{type:'file',hidden:true,ref,accept:'image/*',capture,onChange:e=>{const img=e.target.files[0];e.target.value='';if(img)loadPhoto(img)}})}
- return h('div',{className:'mmLens',style:trigger?{display:'contents'}:undefined},
- trigger?h('button',{type:'button',hidden:true,ref:trigger,onClick:()=>openCamera(facing)}):h('div',{className:'mmLensRow'},btn('Take photo',()=>openCamera(facing),'primary',h(w.Fragment,null,dmIcon('still',19),'Take photo')),
- preview&&btn('Filters',()=>loadPhoto(file)),file&&btn('Remove',()=>choose(null))),
- preview&&h('img',{src:preview,alt:'Selected photo'}),
- h('dialog',{className:'mmLensFull',ref:dialog,'aria-label':'Meet Me camera',onCancel:e=>{e.preventDefault();close()},onKeyDown:e=>{if(!active||e.target.tagName==='INPUT')return;if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();move(e.key==='ArrowLeft'?-1:1)}}},
- photoInput(input,facing),photoInput(gallery),
- h('div',{className:'lensBody'},
- h('div',{className:'lensBar'},btn('Close',close,'lensIcon',dmIcon('close',22)),
- h('b',null,editing?'Edit photo':'Meet Me'),
- live?h('div',null,btn('Grid',()=>lines(!grid),'lensIcon',dmIcon('guide',20),{'aria-pressed':grid}),
- btn('Timer',()=>timer(delay===0?3:delay===3?10:0),'lensIcon',delay?delay+'s':dmIcon('timer',20),{disabled:!!count})):
- editing?btn('Compare',()=>compare(!before),'lensIcon',dmIcon('compare',21),{'aria-pressed':before}):h('span')),
- h('div',{className:'lensScene',onDoubleClick:()=>{if(live&&!count)flip()},onTouchStart:e=>{swipe.current=e.touches[0]},onTouchEnd:e=>{
-   const start=swipe.current;swipe.current=null;if(!active||!start)return
-   const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY
-   if(Math.abs(dx)>38&&Math.abs(dx)>Math.abs(dy))move(dx<0?1:-1)
- }},
- h('video',{ref:video,muted:true,autoPlay:true,playsInline:true,hidden:!live&&mode!=='loading',style:{transform:facing==='user'?'scaleX(-1)':'none',filter:fx}}),
- h('canvas',{ref:canvas,hidden:!editing&&mode!=='saving',style:{filter:fx}}),
- live&&grid&&h('div',{className:'lensGrid'}),count>0&&h('strong',{role:'status'},count),
- active&&h('span',{className:'lensName','aria-live':'polite'},before?'Before':filter),
- (error||mode==='loading'||mode==='saving')&&h('div',{className:'lensStatus',role:'status'},error||(mode==='loading'?'Opening…':'Saving…'))),
- mode==='error'&&h('div',{className:'lensFoot'},btn('Open camera',()=>input.current.click(),'primary'),btn('Gallery',()=>gallery.current.click(),'soft')),
- active&&h('div',{className:'lensPanel'},
- live&&h('small',{style:{color:'#d7d3e2',textAlign:'center'}},holdRecording?'● Recording… release to stop':'Tap shutter for photo · Hold for video'),
- h('div',{className:'lensStrength'},filter==='Original'?h('span',null,'Swipe the photo to try filters'):h(w.Fragment,null,h('span',null,'Intensity'),h('input',{type:'range',min:0,max:100,value:amount,'aria-label':'Filter intensity',onChange:e=>{strength(+e.target.value);compare(false)}}),h('span',null,amount+'%'))),
- h('div',{ref:rail,className:'lensRail'},names.map(k=>btn(k,()=>select(k),'lensOption',h(w.Fragment,null,h('i',null,h('canvas',{ref:el=>{photos.current[k]=el},width:96,height:96,style:{filter:mmFx(k),transform:live&&facing==='user'?'scaleX(-1)':'none'}})),h('span',null,k)),{'aria-pressed':filter===k}))),
- live?h('div',{className:'lensFoot'},
- btn('Gallery',()=>gallery.current.click(),'lensIcon',dmIcon('library',24),{disabled:!!count||holdRecording}),
- h('button',{type:'button',className:'lensSnap'+(holdRecording?' isRecording':''),disabled:!!count||busy,'aria-label':holdRecording?'Recording video, release to stop':'Tap for photo or hold to record video',title:'Tap for photo · Hold for video',onPointerDown:e=>{if(e.button!==undefined&&e.button!==0)return;e.preventDefault();clearTimeout(holdDelay.current);holdDelay.current=setTimeout(()=>{holdDelay.current=null;startHoldVideo()},260)},onPointerUp:e=>{if(holdDelay.current!==null){clearTimeout(holdDelay.current);holdDelay.current=null;return}if(holdStarted.current){e.preventDefault();stopHoldVideo()}},onPointerCancel:()=>{clearTimeout(holdDelay.current);holdDelay.current=null;if(holdStarted.current)stopHoldVideo()},onContextMenu:e=>e.preventDefault(),onClick:()=>{if(holdIgnoreClick.current){holdIgnoreClick.current=false;return}capture()}},h('i')),
- btn('Switch camera',flip,'lensIcon',dmIcon('flip',26),{disabled:!!count||holdRecording})):
- h('div',{className:'lensFoot'},btn('Retake',()=>openCamera(facing),'lensRetake'),btn('Use photo',save,'primary'))))))
+const fresh=w.useRef(false)
+const h=w.createElement,video=w.useRef(null),stream=w.useRef(null),rev=w.useRef(0),dialog=w.useRef(null),canvas=w.useRef(null),source=w.useRef(null),input=w.useRef(null)
+const swipe=w.useRef(null),clock=w.useRef(null),rail=w.useRef(null),photos=w.useRef({}),gallery=w.useRef(null),holdRecorder=w.useRef(null),holdAudio=w.useRef(null),holdChunks=w.useRef([]),holdStarted=w.useRef(false),holdIgnoreClick=w.useRef(false),holdLimit=w.useRef(null),holdDelay=w.useRef(null)
+const [mode,setMode]=be.useState(''),[facing,face]=be.useState('user'),[filter,setFilter]=be.useState('Original'),[preview,show]=be.useState(''),[error,fail]=be.useState('')
+const [amount,strength]=be.useState(100),[delay,timer]=be.useState(0),[count,tick]=be.useState(0),[grid,lines]=be.useState(false),[before,compare]=be.useState(false),[holdRecording,setHoldRecording]=be.useState(false)
+const names=Object.keys(mmLooks),live=mode==='live',editing=mode==='edit',active=live||editing,fx=mmFx(filter,before?0:amount)
+function cancel(){clearInterval(clock.current);clock.current=null;tick(0)}
+function stop(){
+rev.current++;cancel();clearTimeout(holdLimit.current)
+if(holdRecorder.current?.state==='recording')holdRecorder.current.stop()
+holdAudio.current?.getTracks().forEach(t=>t.stop());holdAudio.current=null;holdRecorder.current=null;setHoldRecording(false)
+stream.current?.getTracks().forEach(t=>t.stop());stream.current=null
+if(video.current)video.current.srcObject=null
+}
+async function startHoldVideo(){
+if(!live||!stream.current||holdRecorder.current)return
+holdStarted.current=true;holdIgnoreClick.current=true
+try{
+if(!window.MediaRecorder||!navigator.mediaDevices?.getUserMedia)throw Error('Video recording is not supported in this browser.')
+const mic=await navigator.mediaDevices.getUserMedia({audio:true,video:false})
+if(!holdStarted.current||!stream.current){mic.getTracks().forEach(t=>t.stop());return}
+holdAudio.current=mic
+const combined=new MediaStream([...stream.current.getVideoTracks(),...mic.getAudioTracks()])
+const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm','video/mp4'].find(x=>MediaRecorder.isTypeSupported?.(x))
+const rec=new MediaRecorder(combined,mime?{mimeType:mime}:undefined);holdChunks.current=[]
+rec.ondataavailable=e=>{if(e.data?.size)holdChunks.current.push(e.data)}
+rec.onstop=()=>{
+clearTimeout(holdLimit.current);holdAudio.current?.getTracks().forEach(t=>t.stop());holdAudio.current=null;holdRecorder.current=null;setHoldRecording(false)
+const type=rec.mimeType||'video/webm',blob=new Blob(holdChunks.current,{type})
+if(blob.size){const ext=type.includes('mp4')?'mp4':'webm';choose(new File([blob],'meet-me-story-'+Date.now()+'.'+ext,{type,lastModified:Date.now()}));close()}
+}
+holdRecorder.current=rec;rec.start(250);setHoldRecording(true)
+holdLimit.current=setTimeout(()=>stopHoldVideo(),60000)
+}catch(e){holdStarted.current=false;holdIgnoreClick.current=false;setHoldRecording(false);holdAudio.current?.getTracks().forEach(t=>t.stop());holdAudio.current=null;notice(e?.name==='NotAllowedError'?'Allow microphone access to record a video story.':e?.message||'Could not start video recording.')}
+}
+function stopHoldVideo(){
+holdStarted.current=false;clearTimeout(holdLimit.current)
+if(holdRecorder.current?.state==='recording')holdRecorder.current.stop()
+}
+function close(){
+stop();source.current=null;setMode('');fail('');compare(false);setFilter('Original');strength(100);dialog.current?.close()
+if(canvas.current)canvas.current.width=1
+}
+be.useEffect(()=>{
+const hide=()=>{if(document.hidden&&(stream.current||mode==='loading'))close()}
+document.addEventListener('visibilitychange',hide)
+return ()=>document.removeEventListener('visibilitychange',hide)
+},[mode])
+be.useEffect(()=>()=>{stop();source.current=null},[])
+be.useEffect(()=>{
+if(!file?.type.startsWith('image/')){show('');return}
+const url=URL.createObjectURL(file);show(url);return()=>URL.revokeObjectURL(url)
+},[file])
+be.useEffect(()=>{
+if(!active)return
+function draw(){
+const el=live?video.current:source.current
+if(!el)return
+const width=live?el.videoWidth:el.width,height=live?el.videoHeight:el.height,size=Math.min(width,height)
+if(!size)return
+for(const item of Object.values(photos.current)){
+if(item)item.getContext('2d').drawImage(el,(width-size)/2,(height-size)/2,size,size,0,0,96,96)
+}
+}
+draw();if(live){const id=setInterval(draw,600);return()=>clearInterval(id)}
+},[mode])
+be.useEffect(()=>{
+if(!active)return
+const el=rail.current?.querySelector('[aria-pressed=true]')
+if(el)rail.current.scrollTo({left:el.offsetLeft-(rail.current.clientWidth-el.offsetWidth)/2,behavior:'smooth'})
+},[filter,mode])
+function begin(){
+stop();fail('');compare(false);setMode('loading')
+if(!dialog.current.open)dialog.current.showModal()
+return rev.current
+}
+async function openCamera(side){
+const version=begin();face(side)
+try{
+const media=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:side},width:{ideal:1920},height:{ideal:1440}}})
+if(version!==rev.current){media.getTracks().forEach(t=>t.stop());return}
+stream.current=media;video.current.srcObject=media;await video.current.play()
+if(version===rev.current){face(media.getVideoTracks?.()[0]?.getSettings?.().facingMode||side);setMode('live')}
+}catch(e){
+if(version!==rev.current)return
+stop();setMode('error');fail('Allow camera access or choose a photo from your gallery.')
+}
+}
+function edit(el,width,height,mirror=false){
+if(!width||!height){fail('Wait for the camera preview and try again.');return}
+const src=canvas.current,scale=Math.min(1,2048/Math.max(width,height))
+src.width=Math.max(1,Math.round(width*scale));src.height=Math.max(1,Math.round(height*scale))
+const ctx=src.getContext('2d')
+ctx.fillStyle='white';ctx.fillRect(0,0,src.width,src.height)
+if(mirror){ctx.translate(src.width,0);ctx.scale(-1,1)}
+ctx.drawImage(el,0,0,src.width,src.height)
+fresh.current=el===video.current;source.current=src;stop();fail('');compare(false);setMode('edit')
+}
+function capture(){
+if(clock.current!==null){cancel();return}
+const snap=()=>{const v=video.current;if(v&&stream.current)edit(v,v.videoWidth,v.videoHeight,facing==='user')}
+if(!delay){snap();return}
+let left=delay;tick(left)
+clock.current=setInterval(()=>{left--;tick(left);if(!left){cancel();snap()}},1000)
+}
+async function loadPhoto(image,captured=false){
+const version=begin(),url=URL.createObjectURL(image)
+try{
+const img=new Image();img.src=url;await img.decode()
+if(version===rev.current){edit(img,img.naturalWidth,img.naturalHeight);fresh.current=captured}
+}catch{if(version===rev.current){setMode('error');fail('Could not open this photo. Try a different image.')}}
+finally{URL.revokeObjectURL(url)}
+}
+function save(only=false){
+const version=rev.current;setMode('saving')
+const bad=()=>{setMode('edit');fail('Could not save photo. Try again.')}
+try{
+const src=source.current,out=document.createElement('canvas');out.width=src.width;out.height=src.height
+const ctx=out.getContext('2d')
+ctx.drawImage(src,0,0);mmBake(ctx,out.width,out.height,filter,amount)
+out.toBlob(blob=>{
+if(version!==rev.current)return
+if(!blob){bad();return}
+const file=new File([blob],'meet-me-'+Date.now()+'.jpg',{type:'image/jpeg'})
+if(only||fresh.current)mmKeepPhoto(file,notice)
+if(only){setMode('edit');fresh.current=false;return}
+choose(file);close()
+},'image/jpeg',.93)
+}catch{bad()}
+}
+function select(name){setFilter(name);strength(100);compare(false)}
+function move(by){select(names[(names.indexOf(filter)+by+names.length)%names.length])}
+function flip(){return openCamera(facing==='user'?'environment':'user')}
+function btn(label,fn,cls='soft',content=label,props={}){return h('button',{key:label,type:'button',title:label,'aria-label':label,className:cls,disabled:busy,onClick:fn,...props},content)}
+function photoInput(ref,capture){return h('input',{type:'file',hidden:true,ref,accept:'image/*',capture,onChange:e=>{const img=e.target.files[0];e.target.value='';if(img)loadPhoto(img,!!capture)}})}
+return h('div',{className:'mmLens',style:trigger?{display:'contents'}:undefined},
+trigger?h('button',{type:'button',hidden:true,ref:trigger,onClick:()=>openCamera(facing)}):h('div',{className:'mmLensRow'},btn('Take photo',()=>openCamera(facing),'primary',h(w.Fragment,null,dmIcon('still',19),'Take photo')),
+preview&&btn('Filters',()=>loadPhoto(file)),file&&btn('Remove',()=>choose(null))),
+preview&&h('img',{src:preview,alt:'Selected photo'}),
+h('dialog',{className:'mmLensFull',ref:dialog,'aria-label':'Meet Me camera',onCancel:e=>{e.preventDefault();close()},onKeyDown:e=>{if(!active||e.target.tagName==='INPUT')return;if(['ArrowRight','ArrowLeft'].includes(e.key)){e.preventDefault();move(e.key==='ArrowLeft'?-1:1)}}},
+photoInput(input,facing),photoInput(gallery),
+h('div',{className:'lensBody'},
+h('div',{className:'lensBar'},btn('Close',close,'lensIcon',dmIcon('close',22)),
+h('b',null,editing?'Edit photo':'Meet Me'),
+live?h('div',null,btn('Grid',()=>lines(!grid),'lensIcon',dmIcon('guide',20),{'aria-pressed':grid}),
+btn('Timer',()=>timer(delay===0?3:delay===3?10:0),'lensIcon',delay?delay+'s':dmIcon('timer',20),{disabled:!!count})):
+editing?btn('Compare',()=>compare(!before),'lensIcon',dmIcon('compare',21),{'aria-pressed':before}):h('span')),
+h('div',{className:'lensScene',onDoubleClick:()=>{if(live&&!count)flip()},onTouchStart:e=>{swipe.current=e.touches[0]},onTouchEnd:e=>{
+const start=swipe.current;swipe.current=null;if(!active||!start)return
+const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY
+if(Math.abs(dx)>38&&Math.abs(dx)>Math.abs(dy))move(dx<0?1:-1)
+}},
+h('video',{ref:video,muted:true,autoPlay:true,playsInline:true,hidden:!live&&mode!=='loading',style:{transform:facing==='user'?'scaleX(-1)':'none',filter:fx}}),
+h('canvas',{ref:canvas,hidden:!editing&&mode!=='saving',style:{filter:fx}}),
+live&&grid&&h('div',{className:'lensGrid'}),count>0&&h('strong',{role:'status'},count),
+active&&h('span',{className:'lensName','aria-live':'polite'},before?'Before':filter),
+(error||mode==='loading'||mode==='saving')&&h('div',{className:'lensStatus',role:'status'},error||(mode==='loading'?'Opening…':'Saving…'))),
+mode==='error'&&h('div',{className:'lensFoot'},btn('Open camera',()=>input.current.click(),'primary'),btn('Gallery',()=>gallery.current.click(),'soft')),
+active&&h('div',{className:'lensPanel'},
+live&&h('small',{style:{color:'#d7d3e2',textAlign:'center'}},holdRecording?'● Recording… release to stop':'Tap shutter for photo · Hold for video'),
+h('div',{className:'lensStrength'},filter==='Original'?h('span',null,'Swipe the photo to try filters'):h(w.Fragment,null,h('span',null,'Intensity'),h('input',{type:'range',min:0,max:100,value:amount,'aria-label':'Filter intensity',onChange:e=>{strength(+e.target.value);compare(false)}}),h('span',null,amount+'%'))),
+h('div',{ref:rail,className:'lensRail'},names.map(k=>btn(k,()=>select(k),'lensOption',h(w.Fragment,null,h('i',null,h('canvas',{ref:el=>{photos.current[k]=el},width:96,height:96,style:{filter:mmFx(k),transform:live&&facing==='user'?'scaleX(-1)':'none'}})),h('span',null,k)),{'aria-pressed':filter===k}))),
+live?h('div',{className:'lensFoot'},
+btn('Gallery',()=>gallery.current.click(),'lensIcon',dmIcon('library',24),{disabled:!!count||holdRecording}),
+h('button',{type:'button',className:'lensSnap'+(holdRecording?' isRecording':''),disabled:!!count||busy,'aria-label':holdRecording?'Recording video, release to stop':'Tap for photo or hold to record video',title:'Tap for photo · Hold for video',onPointerDown:e=>{if(e.button!==undefined&&e.button!==0)return;e.preventDefault();clearTimeout(holdDelay.current);holdDelay.current=setTimeout(()=>{holdDelay.current=null;startHoldVideo()},260)},onPointerUp:e=>{if(holdDelay.current!==null){clearTimeout(holdDelay.current);holdDelay.current=null;return}if(holdStarted.current){e.preventDefault();stopHoldVideo()}},onPointerCancel:()=>{clearTimeout(holdDelay.current);holdDelay.current=null;if(holdStarted.current)stopHoldVideo()},onContextMenu:e=>e.preventDefault(),onClick:()=>{if(holdIgnoreClick.current){holdIgnoreClick.current=false;return}capture()}},h('i')),
+btn('Switch camera',flip,'lensIcon',dmIcon('flip',26),{disabled:!!count||holdRecording})):
+h('div',{className:'lensFoot'},btn('Retake',()=>openCamera(facing),'lensRetake'),btn('Save photo',()=>save(true),'soft',dmIcon('download',20)),btn('Use photo',()=>save(false),'primary'))))))
 }
 function mmAlertMode(uid){
  try{const pref=JSON.parse(localStorage.getItem('meetAlerts')||'null');return pref?.id===uid?pref.mode:''}catch{return ''}
@@ -771,12 +801,16 @@ function mmPicked(e,photo,choose,notice){
  if(issue){e.target.value='';choose(null);notice(issue);return}
  choose(f)
 }
-function mmPicture({src,like}){
+function mmPicture({src,like,notice}){
  const last=w.useRef(0),[show,flash]=be.useState(false)
  function tap(){like();flash(true);setTimeout(()=>flash(false),650)}
  if(!src||/\.(mp4|webm)$/i.test(src))return w.createElement(Oh,{src})
  return w.createElement('div',{className:'mmPicture',onDoubleClick:e=>{if(e.target.tagName==='IMG'&&Date.now()-last.current>450)tap()},onTouchEnd:e=>{if(e.target.tagName!=='IMG')return;const now=Date.now();if(now-last.current<320)tap();last.current=now}},
- w.createElement(Oh,{src}),show&&w.createElement('span',{'aria-hidden':true},'♥'))
+ w.createElement(Oh,{src}),w.createElement('button',{className:'mmPhotoSave',type:'button',title:'Save photo','aria-label':'Save photo',onClick:e=>{
+ const image=e.currentTarget.parentNode.querySelector('img')
+ if(!image?.complete||!image.naturalWidth)return notice('Load the photo first')
+ mmKeepPhoto(image.currentSrc||image.src,notice)
+ }},dmIcon('download',19)),show&&w.createElement('span',{'aria-hidden':true},'♥'))
 }
 function mmGallery({posts,card,initial=false}){
  const h=w.createElement,[grid,show]=be.useState(initial),[post,pick]=be.useState('')
@@ -1110,7 +1144,7 @@ function mmChatViewer({d,url,pct,failed,retry,exit}){
  const video=d.kind==='Video'
  return h('dialog',{ref,className:'mmChatView','aria-label':video?'Video viewer':'Photo viewer',onCancel:e=>{e.preventDefault();exit()},onClick:e=>{e.stopPropagation();if(e.target===e.currentTarget)exit()}},
  h('div',{className:'mmViewHead'},h('button',{type:'button','aria-label':'Close viewer',onClick:exit},'✕'),
- h('span',null,d.kind),url&&h('a',{href:url,download:d.name},'Download')),
+ h('span',null,d.kind),url&&(video?h('a',{href:url,download:d.name},'Download'):h('button',{type:'button',onClick:()=>mmKeepPhoto(url,msg=>alert(msg))},'Save photo'))),
  h('div',{className:'mmViewFrame'+(zoom?' mmZoomed':''),onClick:e=>{if(e.target===e.currentTarget)exit()}},
  !url?failed?h('button',{type:'button',onClick:retry},'Unavailable · Retry'):h('span',{role:'status'},'Loading '+d.kind.toLowerCase()+' · '+(pct||0)+'%'):
  bad?h('span',{role:'alert'},'Preview unavailable. Download to open this file.'):
@@ -1375,7 +1409,14 @@ function MeetInbox({fast,typing,pulse,dial,online,demo,id,me,chats,members,perso
  if(!mmSave(pref,t))notice('Theme applied for this session only')
  paint(old=>({...old,[key]:t}));detail(false)
  }},h('i',{style:{background:t==='Classic'?'var(--grad)':'var(--ink)'}}),t))),
- h('h3',null,'People in this chat'),members.map(uid=>h('button',{key:uid,onClick:()=>go('Profile',uid)},avatar(person(uid),36),person(uid).full_name,uid===id?' (you)':'')),h('small',null,'Messages are visible to participants and database administrators. Unread status is saved on this device.')):
+ h('h3',null,'People in this chat'),members.map(uid=>h('button',{key:uid,onClick:()=>go('Profile',uid)},avatar(person(uid),36),person(uid).full_name,uid===id?' (you)':'')),h('small',null,'Messages are visible to participants and database administrators. Unread status is saved on this device.'),
+ active.items.length>0&&h('button',{className:'mmErase',type:'button',onClick:()=>{
+ if(fast.queue.some(r=>dmKey(r.members)===key))return notice('Finish sending or remove unsent messages first.')
+ if(!confirm('Delete this chat from this device? Other participants keep their messages. New messages will start a fresh chat.'))return
+ const until=active.items.reduce((n,r)=>Math.max(n,Date.parse(r.created_at)||0),0)
+ if(!until||!mmSave('mmClear:'+id+':'+key,String(until)))return notice('Could not delete chat on this device.')
+ detail(false);select([]);mark();notice('Chat deleted on this device')
+ }},'Delete chat for me')):
  h(MeetThread,{key,fast,pulse,demo,dial,id,active,person,avatar,run,write,busy,notice,posts})))
 }
 
@@ -1590,6 +1631,13 @@ function mmMusicBrowser({song,setSong,busy}){
  h('label',null,'Start at '+mmSongClock(song.offset),h('input',{type:'range',min:0,max:Math.max(0,entry.seconds-song.length),step:1,disabled:busy||song.length>=entry.seconds,value:song.offset,onChange:e=>setSong({...song,offset:Number(e.target.value)})})))))
 }
 function mmAudience(rows,viewer){
+ const cutoffs=new Map()
+ function cleared(r){
+ if(r.kind!=='message')return false
+ const key=dmKey(r.members)
+ if(!cutoffs.has(key))cutoffs.set(key,Number(mmPref('mmClear:'+viewer+':'+key,'0')))
+ return Date.parse(r.created_at)<=cutoffs.get(key)
+ }
  const allowed=new Set([viewer]),blocked=new Set
  for(const r of rows){
   if(r.kind==='follow'&&r.target===viewer)allowed.add(r.actor)
@@ -1599,7 +1647,7 @@ function mmAudience(rows,viewer){
   }
  }
  const posts=new Set(rows.filter(r=>r.kind==='post'&&allowed.has(r.actor)&&!blocked.has(r.actor)).map(r=>r.id))
- return rows.filter(r=>!blocked.has(r.actor)&&(
+ return rows.filter(r=>!blocked.has(r.actor)&&!cleared(r)&&(
   r.kind==='post'||r.kind==='story'?allowed.has(r.actor):
   ['like','comment','reshare','save'].includes(r.kind)?posts.has(r.parent):true))
 }
@@ -4233,7 +4281,7 @@ function mmQr({url}){
 }
 function mmAndroidDownload(){
  if(/MeetMeAndroid\//.test(navigator.userAgent))return null
- return w.createElement('a',{className:'msApk',href:'./Meet-Me-1.2.apk',download:'Meet-Me-1.2.apk'},dmIcon('download',19),w.createElement('span',null,'Download Android APK',w.createElement('small',null,'v1.2 · Android 8+ · Test build')))
+ return w.createElement('a',{className:'msApk',href:'./Meet-Me-1.3.apk',download:'Meet-Me-1.3.apk'},dmIcon('download',19),w.createElement('span',null,'Download Android APK',w.createElement('small',null,'v1.3 · Android 8+ · Test build · New signing key')))
 }
 function mmInstall({notice,front=false}){
  const h=w.createElement,dialog=w.useRef(null),ua=navigator.userAgent
@@ -5005,7 +5053,7 @@ const feed27=nn.map(post=>{
  const edge=reshares.find(a=>a.parent===post.id&&(a.actor===g||zt(a.actor)))
  return edge&&Date.parse(edge.created_at)>Date.parse(post.created_at)?{...post,via:edge}:post
 }).sort((a,b)=>Date.parse((b.via||b).created_at)-Date.parse((a.via||a).created_at))
-function _i(_){return _.filter(H=>H!==g).map(H=>se(H).full_name).join(", ")}function xu(_){const H=ct=>Y(ct).filter(nt=>nt.parent===_.id),Re=H("like"),Ye=H("comment"),Lt=ct=>ct.find(nt=>nt.actor===g),ze=Lt(Re),Ee=Lt(H("save"));return w.createElement("article",{key:_.id,className:"box"},_.via&&w.createElement('button',{className:'repostVia',onClick:()=>Le('Profile',_.via.actor)},'↻ '+(_.via.actor===g?'You':se(_.via.actor).full_name)+' reshared'),w.createElement("div",{className:"row"},yn(se(_.actor),w.createElement(w.Fragment,null,bu(_.created_at)," · ",w.createElement(Fb,{size:13}))),w.createElement("button",{"aria-label":"Post options",onClick:()=>et("Post options",_)},w.createElement(Zb,null))),_.collaborators?.length&&w.createElement("div",{className:"mmCollabLine"},"🤝 In collaboration with ",..._.collaborators.map(id=>se(id)?.id&&w.createElement("button",{key:id,onClick:()=>Le("Profile",id)},"@"+se(id).username))),!_.media&&_.body&&w.createElement("p",{className:"mmTextOnly"},_.body.split(/(#[\p{L}\d_]+)/gu).map((ct,nt)=>nt%2?w.createElement("button",{key:nt,className:"accent",onClick:()=>Le("Explore","",ct)},ct):ct)),_.song&&w.createElement(mmSongPlayer,{song:_.song}),w.createElement(mmPicture,{key:_.media,src:_.media,like:()=>{if(!ze&&!Ke)ha("like",{parent:_.id},ze)}}),w.createElement("div",{className:"row actions"},w.createElement("button",{"aria-label":"Like",className:ze?"pink":"",onClick:()=>ha("like",{parent:_.id},ze)},w.createElement(Wb,{fill:ze?"currentColor":"none"}),Re.length),w.createElement("button",{"aria-label":"Comments",onClick:()=>et("Comments",_)},w.createElement(i_,null),Ye.length),w.createElement("button",{"aria-label":Lt(H('reshare'))?'Undo reshare':'Reshare',title:Lt(H('reshare'))?'Undo reshare':'Reshare','aria-pressed':!!Lt(H('reshare')),className:Lt(H('reshare'))?'accent':'',disabled:Ke,onClick:()=>reshare(_)},w.createElement('svg',{viewBox:'0 0 24 24',width:21,height:21,fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round',strokeLinejoin:'round'},w.createElement('path',{d:'M3 11V8a3 3 0 0 1 3-3h13m-4-4 4 4-4 4M21 13v3a3 3 0 0 1-3 3H5m4-4-4 4 4 4'})),H('reshare').length||null),w.createElement("button",{"aria-label":"Share",onClick:()=>et("Share post",_)},w.createElement(Oy,null)),w.createElement("button",{"aria-label":"Save",className:Ee?"accent":"",onClick:()=>ha("save",{parent:_.id},Ee)},w.createElement(Sy,{fill:Ee?"currentColor":"none"}))),_.media&&_.body&&w.createElement("p",null,w.createElement("button",{className:"mmCaptionUser",onClick:()=>Le("Profile",_.actor)},se(_.actor).username),_.body.split(/(#[\p{L}\d_]+)/gu).map((ct,nt)=>nt%2?w.createElement("button",{key:nt,className:"accent",onClick:()=>Le("Explore","",ct)},ct):ct)),w.createElement(mmPeek,{likes:Re,comments:Ye,user:se,open:et,post:_,go:Le}))}const da=_=>_.length?_.map(xu):w.createElement("div",{className:"box"},"No posts here yet."),At=se(le||g),wi=_=>_.toLowerCase().includes(L.trim().toLowerCase().replace(/^@/,"")),Ei=[...new Map(Y("message").map(_=>[_.members.join(),_.members])).values()],Bl=Y("message").filter(_=>_.members.join()===oe.join()),Hl=location.href.split("#")[0]+"#post/"+J?.id,tt=Yt.findIndex(_=>_.id===J?.id),Mu=async()=>{if(!f)await mmAlertOff(g);f?(v(null),p(Rh),Ze&&m(!1)):await Ze.auth.signOut();Le("Home")};return w.createElement(w.Fragment,null,callPanel,S!=="Notifications"&&activity,!f&&S!=="Notifications"&&S!=="Settings"&&!!mmAlertMode(g)&&w.createElement(mmAlerts,{key:g,id:g,demo:f,silent:true}),w.createElement("header",null,w.createElement("div",{className:"wrap"},w.createElement("button",{onClick:()=>Le("Home")},w.createElement(Ch,null)),w.createElement("label",{className:"search"},w.createElement(r_,{size:20}),w.createElement("input",{"aria-label":"Search posts or user ID",placeholder:window.innerWidth<500?"Search":"Search posts or @user ID",onKeyDown:e=>{if(e.key==="Enter"){e.preventDefault();document.querySelector(".mmIdSearch form")?.requestSubmit()}},value:L,onFocus:()=>{S!=="Explore"&&Le("Explore")},onChange:_=>q(_.target.value)}),L&&w.createElement("button",{onClick:()=>q("")},w.createElement(Ry,{size:16}))),w.createElement("div",{className:"mmTopTools"},w.createElement(mmTheme,{compact:true}),S==="Home"&&w.createElement(mmInstall,{notice:Ne,front:true}),w.createElement("div",{className:"row tools"},w.createElement("button",{"aria-label":"Notifications",onClick:()=>Le("Notifications")},w.createElement(Ey,null),!!Mt&&w.createElement("i",null)),w.createElement("button",{"aria-label":"My settings",onClick:()=>Le("Settings")},an(Z,38),w.createElement(Jb,{size:16})))))),w.createElement("div",{className:S==="Messages"?"wrap layout dmLayout":"wrap layout"},w.createElement("aside",null,w.createElement("button",{className:"mmSelf",onClick:()=>Le("Profile")},an(Z,40),w.createElement("div",null,w.createElement("b",null,Z.full_name),w.createElement("small",null,"@",Z.username))),w.createElement("nav",null,Object.entries(Ll).map(Rn),w.createElement("button",{"aria-label":"Create post",className:"primary",onClick:()=>et("Create post")},w.createElement(yh,null),w.createElement("span",null,"Create post"))),w.createElement("div",{className:"land"},w.createElement("strong",null,"Connect.",w.createElement("br",null),"Share.",w.createElement("br",null),w.createElement("span",null,"Discover."))),w.createElement("small",null,f?"Local demo · This browser only":"Meet Me · Community")),w.createElement("main",null,S==="Home"?w.createElement(w.Fragment,null,w.createElement("section",{className:"box stories"},w.createElement("div",{id:"strip"},w.createElement("button",{className:Ke&&j==="Add story"?"mmOwnStory mmStoryUploading":Yt.some(_=>_.actor===g)?"mmOwnStory mmHasStory"+(Yt.filter(x=>x.actor===g).every(x=>meetSeen(g,x.id))?" mmSeen":""):"mmOwnStory",onClick:()=>{const own=mmStoryStart(Yt,g,g);et(own?"Story":"Add story",own||null)}},w.createElement("div",{className:"mmOwnStoryAvatar"},an(Z,58),w.createElement("em",{onClick:_=>{_.stopPropagation();et("Add story")}},w.createElement(yh,{size:16}))),"Your story"),!Yt.length&&w.createElement("button",{className:"mmFirstStory",onClick:()=>et("Add story")},"Share your day",w.createElement("small",null,"Add a story for the next 24 hours")),Yt.filter(_=>_.actor!==g).filter((_,i,a)=>a.findIndex(H=>H.actor===_.actor)===i).map(_=>w.createElement("button",{key:_.actor,className:Yt.filter(x=>x.actor===_.actor).every(x=>meetSeen(g,x.id))?"mmSeen":"",onClick:()=>et("Story",mmStoryStart(Yt,_.actor,g))},w.createElement("div",null,an(se(_.actor),58)),se(_.actor).full_name.split(" ")[0].slice(0,10)))),Yt.length>5&&w.createElement("button",{className:"next",onClick:()=>{let _=document.querySelector("#strip");_.scrollBy({left:_.scrollLeft+_.clientWidth>=_.scrollWidth-2?-_.scrollWidth:240,behavior:"smooth"})}},w.createElement(Ay,{size:18}))),w.createElement(mmNotes,{key:g,id:g,rows:_e,person:se,avatar:an,save:shareNote,busy:Ke,go:Le,notice:Ne,reply:replyNote}),w.createElement("section",{className:"box row composer"},an(Z),w.createElement("button",{onClick:()=>et("Create post")},"What’s on your mind, ",Z.full_name.split(" ")[0],"?"),w.createElement("button",{title:"Photo",onClick:()=>et("Add photo")},w.createElement(t_,null)),w.createElement("button",{title:"Video",onClick:()=>et("Add video")},w.createElement(d_,null)),w.createElement("button",{title:"Feeling",onClick:()=>et("Feeling")},w.createElement(o_,null))),w.createElement("div",{className:"row tabs"},["For you","Following"].map(_=>w.createElement("button",{key:_,className:V===_?"selected":"",onClick:()=>I(_)},_)),w.createElement("button",{title:"Filter feed",onClick:()=>et("Filter feed")},w.createElement(u_,{size:18}),["For you","Following"].includes(V)?"Latest":V)),da(feed27.filter(_=>V==="For you"||(V==="Following"?zt(_.actor)||_.via&&zt(_.via.actor):V==="Photos"?_.media&&!/^data:video|\.(mp4|webm)$/i.test(_.media):/^data:video|\.(mp4|webm)$/i.test(_.media))))):w.createElement(w.Fragment,null,w.createElement("div",{className:"row heading"},w.createElement("button",{onClick:()=>Le("Home")},w.createElement(Ty,null)),w.createElement("h2",null,S==="Owner"?"Administration":S==="Saved"?"Saved Posts":S)),S==="Explore"&&w.createElement(w.Fragment,null,w.createElement("section",{className:"box"},w.createElement("h3",null,"Find by user ID"),w.createElement(mmIdSearch,{key:g,term:L,change:q,find:findId,remember:rememberId,render:person=>bi([person])})),!L&&trending(true),w.createElement(mmGallery,{initial:!L,key:L,posts:nn.filter(_=>wi(_.body+" "+se(_.actor).full_name+" "+se(_.actor).username)),card:xu})),S==="Saved"&&da(nn.filter(_=>ae("save").some(H=>H.parent===_.id))),S==="Games"&&w.createElement(MeetGames,{key:"meet-games",uid:g,username:Z.username}),S==="Post"&&da(nn.filter(_=>_.id===location.hash.slice(6))),S==="Profile"&&w.createElement(w.Fragment,null,w.createElement(MeetProfile,{profile:At,avatar:an,posts:nn.filter(x=>x.actor===At.id),follows:Y("follow"),onlineStatus:At.id===g?'Online':(mmStatus.globalOnline[At.id]?'Online':'Offline'),tags:mmStatus.memberTags[At.id]||[],open:et,copy:w.createElement(w.Fragment,null,w.createElement("button",{className:"mmCopy",onClick:()=>mmSend(mmUrl(At.username),"Meet Me profile",Ne)},"Share profile"),w.createElement("button",{className:"mmCopy",onClick:()=>We(async()=>{await navigator.clipboard.writeText(mmUrl(At.username));Ne("Profile link copied")})},"Copy profile link")),actions:At.id===g?w.createElement("button",{className:"soft",onClick:()=>Le("Settings")},"Edit profile"):w.createElement("div",{className:"row"},Va(At),w.createElement("button",{onClick:()=>fa([g,At.id])},"Message"),w.createElement("button",{onClick:()=>We(async()=>{const reason=prompt("Why are you reporting this member? (Optional)");if(reason===null)return;await A("report",{target:At.id,body:reason.trim()||"No reason provided"});Ne(f?"Report saved in demo":"Member reported for review")})},"Report"),w.createElement("button",{onClick:()=>We(async()=>{await A("block",{target:At.id}),Le("Home"),Ne("Account blocked")})},"Block"))}),w.createElement(mmReshared,{key:At.id,posts:nn.filter(_=>_.actor===At.id),shared:sharedBy(At.id),card:xu})),S==="Notifications"&&w.createElement("section",{className:"box stack"},w.createElement(mmAlerts,{key:g,id:g,demo:f}),activity),S==="Messages"&&w.createElement(MeetInbox,{fast,typing:mmStatus.typing,pulse:mmStatus.pulse,dial,online:mmStatus.online,demo:f,key:g,id:g,me:Z,chats:dmChats,members:oe,person:se,avatar:an,select:Ie,start:()=>et("New conversation"),go:Le,run:We,write:A,busy:Ke,notice:Ne,posts:nn,mark:()=>h(n=>n+1)}),S==="Owner"&&w.createElement(MeetOwner,{key:g,id:g,setup:true,exit:()=>Le("Home"),notice:Ne,online:mmStatus.globalOnline}),S==="Settings"&&w.createElement(w.Fragment,null,w.createElement("section",{className:"box"},w.createElement(mmInstall,{notice:Ne}),w.createElement(mmTheme,null),w.createElement(mmAlerts,{key:g,id:g,demo:f,settings:true}),!f&&w.createElement(mmRingSettings,null),!f&&w.createElement(mmNewPass,{key:g,id:g,notice:Ne}),!f&&w.createElement("label",{className:"mmOnlineSetting"},w.createElement("input",{type:"checkbox",checked:!mmStatus.hidden,onChange:mmStatus.toggle}),"Show online status in direct chats")),w.createElement("form",{className:"box stack",onSubmit:_=>{_.preventDefault();const{full_name:H,username:Re,bio:Ye,location:Lt}=Object.fromEntries(new FormData(_.target));We(async()=>{if(!H.trim())throw Error("Enter your name");const ze={full_name:H,username:mmName(Re,b.users,g),bio:Ye,location:Lt,avatar:jt?await s(jt):Z.avatar};f?On({...b,users:b.users.map(Ee=>Ee.id===g?{...Z,...ze}:Ee)}):(ua(await Ze.from("profiles").update(ze).eq("id",g)),await fast.sync()),He(null),jt&&await Th(Z.avatar,g).catch(()=>Ne("Media cleanup incomplete")),Le("Profile");history.replaceState(null,"",mmUrl(ze.username))})}},w.createElement("h3",null,"Edit profile"),"Profile photo",w.createElement("input",{type:"file",disabled:Ke,onChange:_=>{mmPicked(_,true,He,Ne);_.target.value=""}}),w.createElement(mmCamera,{key:"avatar",file:jt,choose:He,busy:Ke,notice:Ne}),["full_name","username","location","bio"].map(_=>w.createElement("label",{key:_},_.replace("_"," "),w.createElement("input",{name:_,required:_==="full_name"||_==="username",maxLength:_==="bio"?180:50,pattern:_==="username"?"[a-zA-Z0-9_.]{3,40}":void 0,defaultValue:Z[_]}))),c,w.createElement("button",{className:"primary",disabled:Ke},"Save changes")),w.createElement("div",{className:"box stack"},ae("block").map(_=>w.createElement("button",{key:_.id,onClick:()=>ha("block",{},_)},"Unblock ",se(_.target).full_name)),w.createElement(MeetOwner,{key:g,id:g,open:()=>{location.hash='owner'},online:mmStatus.globalOnline}),w.createElement("button",{onClick:()=>et("Community & privacy")},w.createElement(s_,null),"Community & privacy"),w.createElement("button",{onClick:Mu},w.createElement(n_,null),f?"Exit demo":"Sign out"))))),w.createElement("aside",{className:"right"},w.createElement("section",{className:"box"},w.createElement("h3",null,"Add someone"),w.createElement("small",null,"Your user ID · @"+Z.username),w.createElement("button",{className:"soft",style:{marginTop:12,width:"100%"},onClick:()=>{Le("Explore");requestAnimationFrame(()=>document.querySelector(".mmIdSearch input")?.focus())}},"Find by user ID")),trending(false),S!=="Messages"&&S!=="Settings"&&w.createElement(mmInstall,{notice:Ne}),w.createElement("button",{className:"footer",onClick:()=>et("Community & privacy")},"Privacy · Community guidelines"))),w.createElement("div",{role:"navigation",className:"mmSnapDock"+(S==="Messages"&&oe.length||j?" mmDockHidden":""),"aria-label":"Main navigation"},w.createElement("button",{"aria-label":"Messages",title:"Messages",className:S==="Messages"?"active":"",onClick:()=>Le("Messages")},w.createElement(a_,null),w.createElement("span",{className:"mmDockLabel"},"Connect"),dmUnread>0&&w.createElement("i",null,dmUnread>9?"9+":dmUnread)),w.createElement("button",{ "aria-label":"Create post",title:"Share a post",className:"mmDockCamera",onClick:()=>et("Create post")},w.createElement("svg",{viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.8,strokeLinecap:"round",strokeLinejoin:"round"},w.createElement("path",{d:"M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"}),w.createElement("circle",{cx:12,cy:13,r:4})),w.createElement("span",{className:"mmDockLabel"},"Share")),w.createElement("button",{"aria-label":"Explore",title:"Discover",className:S==="Explore"?"active":"",onClick:()=>Le("Explore")},w.createElement("svg",{viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.8,strokeLinecap:"round",strokeLinejoin:"round"},w.createElement("path",{d:"M12 22s8-7.2 8-13a8 8 0 1 0-16 0c0 5.8 8 13 8 13Z"}),w.createElement("circle",{cx:12,cy:9,r:2.5})),w.createElement("span",{className:"mmDockLabel"},"Discover")),w.createElement("button",{"aria-label":"Profile",title:"Profile",className:S==="Profile"?"active":"",onClick:()=>Le("Profile")},w.createElement("svg",{viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.8,strokeLinecap:"round",strokeLinejoin:"round"},w.createElement("circle",{cx:12,cy:8,r:3.5}),w.createElement("path",{d:"M4.5 21a7.5 7.5 0 0 1 15 0"})),w.createElement("span",{className:"mmDockLabel"},"Profile"))),j&&w.createElement("div",{className:"overlay",onMouseDown:_=>{!Ke&&_.target===_.currentTarget&&z("")}},w.createElement("section",{role:"dialog","aria-label":j,className:"box stack"},w.createElement("div",{className:"row"},w.createElement("h3",null,j),w.createElement("button",{disabled:Ke,"aria-label":"Close",onClick:()=>z("")},w.createElement(Ry,null))),["Create post","Add photo","Add video","Feeling","Add story","Edit post"].includes(j)&&w.createElement("form",{className:"stack",onSubmit:_=>{_.preventDefault(),We(async()=>{if(!jt&&!J?.media&&!ve.trim()&&!mmSong)throw Error("Add text, music, a photo or a video.");const storyText=j==="Add story"&&!jt&&msTheme?"[mm-theme:"+msTheme+"]\n"+ve.trim():ve.trim();if(storyText.length>2000)throw Error("Please shorten your story.");const trackBody=await mmSaveSong(mmSong,g,storyText,true);const packedBody=j==="Add story"||!postCollabs.length?trackBody:mmCollabFlag+JSON.stringify(postCollabs)+"\n"+trackBody;let H=jt?await s(jt,true):J?.media||"";await A(j==="Add story"?"story":"post",{body:packedBody,media:H},null,J?.id);if(J?.song?.path&&J.song.path!==mmSong?.path)await mmCleanSong(J.song,g).catch(()=>Ne("Song cleanup incomplete"));mmSetSong(null);jt&&J?.media&&await Th(J.media,g).catch(()=>Ne("Media cleanup incomplete")),I("For you"),Le("Home"),Ne("Changes saved")})}},yn(Z),w.createElement("small",null,"Audience in Meet Me · You and people you follow."),w.createElement("textarea",{autoFocus:!0,maxLength:"2000",placeholder:j==="Add story"?"Share a moment…":"What’s on your mind?",value:ve,onChange:_=>Ct(_.target.value)}),w.createElement("div",{className:"row"},["✨","😊","❤️","🔥","🌈","🙌"].map(_=>w.createElement("button",{type:"button",key:_,onClick:()=>Ct(ve+_)},_))),j==="Add story"&&(jt?w.createElement("small",null,"Visible in stories for 24 hours"):w.createElement(mmStoryStyle,{theme:msTheme,change:msChoose,body:ve,add:Ct})),j!=="Add story"&&w.createElement("label",{className:"mmCollabPicker"},w.createElement("b",null,"🤝 Add collaborators"),w.createElement("small",null,"Select up to 5 members to appear as collaborators on this post."),w.createElement("select",{multiple:true,value:postCollabs,onChange:e=>setPostCollabs(Array.from(e.target.selectedOptions).map(o=>o.value).slice(0,5)),"aria-label":"Choose post collaborators"},...xt.filter(x=>x.id!==g&&zt(x.id)).map(x=>w.createElement("option",{key:x.id,value:x.id},x.full_name+" · @"+x.username)))),w.createElement("label",null,w.createElement(Pb,{size:18})," Photo or video · up to 500 MB",w.createElement("input",{type:"file",disabled:Ke,onChange:_=>{mmPicked(_,false,He,Ne);_.target.value=""}})),w.createElement(mmCamera,{key:j,file:jt,choose:He,busy:Ke,notice:Ne}),j==="Add story"&&w.createElement(mmVideoRecorder,{choose:He,busy:Ke,notice:Ne}),w.createElement(mmAddMusic,{song:mmSong,setSong:mmSetSong,busy:Ke,notice:Ne}),c,w.createElement("button",{className:"primary",disabled:Ke},Ke?"Saving…":J?"Save changes":j==="Add story"?"Share story":"Share post")),j==="Filter feed"&&["For you","Following","Photos","Videos"].map(_=>w.createElement("button",{key:_,onClick:()=>{I(_),z("")}},_,_===V&&w.createElement(Xb,null))),j==="Story"&&tt<0&&w.createElement("p",null,"This story is no longer available."),
+function _i(_){return _.filter(H=>H!==g).map(H=>se(H).full_name).join(", ")}function xu(_){const H=ct=>Y(ct).filter(nt=>nt.parent===_.id),Re=H("like"),Ye=H("comment"),Lt=ct=>ct.find(nt=>nt.actor===g),ze=Lt(Re),Ee=Lt(H("save"));return w.createElement("article",{key:_.id,className:"box"},_.via&&w.createElement('button',{className:'repostVia',onClick:()=>Le('Profile',_.via.actor)},'↻ '+(_.via.actor===g?'You':se(_.via.actor).full_name)+' reshared'),w.createElement("div",{className:"row"},yn(se(_.actor),w.createElement(w.Fragment,null,bu(_.created_at)," · ",w.createElement(Fb,{size:13}))),w.createElement("button",{"aria-label":"Post options",onClick:()=>et("Post options",_)},w.createElement(Zb,null))),_.collaborators?.length&&w.createElement("div",{className:"mmCollabLine"},"🤝 In collaboration with ",..._.collaborators.map(id=>se(id)?.id&&w.createElement("button",{key:id,onClick:()=>Le("Profile",id)},"@"+se(id).username))),!_.media&&_.body&&w.createElement("p",{className:"mmTextOnly"},_.body.split(/(#[\p{L}\d_]+)/gu).map((ct,nt)=>nt%2?w.createElement("button",{key:nt,className:"accent",onClick:()=>Le("Explore","",ct)},ct):ct)),_.song&&w.createElement(mmSongPlayer,{song:_.song}),w.createElement(mmPicture,{key:_.media,src:_.media,notice:Ne,like:()=>{if(!ze&&!Ke)ha("like",{parent:_.id},ze)}}),w.createElement("div",{className:"row actions"},w.createElement("button",{"aria-label":"Like",className:ze?"pink":"",onClick:()=>ha("like",{parent:_.id},ze)},w.createElement(Wb,{fill:ze?"currentColor":"none"}),Re.length),w.createElement("button",{"aria-label":"Comments",onClick:()=>et("Comments",_)},w.createElement(i_,null),Ye.length),w.createElement("button",{"aria-label":Lt(H('reshare'))?'Undo reshare':'Reshare',title:Lt(H('reshare'))?'Undo reshare':'Reshare','aria-pressed':!!Lt(H('reshare')),className:Lt(H('reshare'))?'accent':'',disabled:Ke,onClick:()=>reshare(_)},w.createElement('svg',{viewBox:'0 0 24 24',width:21,height:21,fill:'none',stroke:'currentColor',strokeWidth:1.8,strokeLinecap:'round',strokeLinejoin:'round'},w.createElement('path',{d:'M3 11V8a3 3 0 0 1 3-3h13m-4-4 4 4-4 4M21 13v3a3 3 0 0 1-3 3H5m4-4-4 4 4 4'})),H('reshare').length||null),w.createElement("button",{"aria-label":"Share",onClick:()=>et("Share post",_)},w.createElement(Oy,null)),w.createElement("button",{"aria-label":"Save",className:Ee?"accent":"",onClick:()=>ha("save",{parent:_.id},Ee)},w.createElement(Sy,{fill:Ee?"currentColor":"none"}))),_.media&&_.body&&w.createElement("p",null,w.createElement("button",{className:"mmCaptionUser",onClick:()=>Le("Profile",_.actor)},se(_.actor).username),_.body.split(/(#[\p{L}\d_]+)/gu).map((ct,nt)=>nt%2?w.createElement("button",{key:nt,className:"accent",onClick:()=>Le("Explore","",ct)},ct):ct)),w.createElement(mmPeek,{likes:Re,comments:Ye,user:se,open:et,post:_,go:Le}))}const da=_=>_.length?_.map(xu):w.createElement("div",{className:"box"},"No posts here yet."),At=se(le||g),wi=_=>_.toLowerCase().includes(L.trim().toLowerCase().replace(/^@/,"")),Ei=[...new Map(Y("message").map(_=>[_.members.join(),_.members])).values()],Bl=Y("message").filter(_=>_.members.join()===oe.join()),Hl=location.href.split("#")[0]+"#post/"+J?.id,tt=Yt.findIndex(_=>_.id===J?.id),Mu=async()=>{if(!f)await mmAlertOff(g);f?(v(null),p(Rh),Ze&&m(!1)):await Ze.auth.signOut();Le("Home")};return w.createElement(w.Fragment,null,callPanel,S!=="Notifications"&&activity,!f&&S!=="Notifications"&&S!=="Settings"&&!!mmAlertMode(g)&&w.createElement(mmAlerts,{key:g,id:g,demo:f,silent:true}),w.createElement("header",null,w.createElement("div",{className:"wrap"},w.createElement("button",{onClick:()=>Le("Home")},w.createElement(Ch,null)),w.createElement("label",{className:"search"},w.createElement(r_,{size:20}),w.createElement("input",{"aria-label":"Search posts or user ID",placeholder:window.innerWidth<500?"Search":"Search posts or @user ID",onKeyDown:e=>{if(e.key==="Enter"){e.preventDefault();document.querySelector(".mmIdSearch form")?.requestSubmit()}},value:L,onFocus:()=>{S!=="Explore"&&Le("Explore")},onChange:_=>q(_.target.value)}),L&&w.createElement("button",{onClick:()=>q("")},w.createElement(Ry,{size:16}))),w.createElement("div",{className:"mmTopTools"},w.createElement(mmTheme,{compact:true}),S==="Home"&&w.createElement(mmInstall,{notice:Ne,front:true}),w.createElement("div",{className:"row tools"},w.createElement("button",{"aria-label":"Notifications",onClick:()=>Le("Notifications")},w.createElement(Ey,null),!!Mt&&w.createElement("i",null)),w.createElement("button",{"aria-label":"My settings",onClick:()=>Le("Settings")},an(Z,38),w.createElement(Jb,{size:16})))))),w.createElement("div",{className:S==="Messages"?"wrap layout dmLayout":"wrap layout"},w.createElement("aside",null,w.createElement("button",{className:"mmSelf",onClick:()=>Le("Profile")},an(Z,40),w.createElement("div",null,w.createElement("b",null,Z.full_name),w.createElement("small",null,"@",Z.username))),w.createElement("nav",null,Object.entries(Ll).map(Rn),w.createElement("button",{"aria-label":"Create post",className:"primary",onClick:()=>et("Create post")},w.createElement(yh,null),w.createElement("span",null,"Create post"))),w.createElement("div",{className:"land"},w.createElement("strong",null,"Connect.",w.createElement("br",null),"Share.",w.createElement("br",null),w.createElement("span",null,"Discover."))),w.createElement("small",null,f?"Local demo · This browser only":"Meet Me · Community")),w.createElement("main",null,S==="Home"?w.createElement(w.Fragment,null,w.createElement("section",{className:"box stories"},w.createElement("div",{id:"strip"},w.createElement("button",{className:Ke&&j==="Add story"?"mmOwnStory mmStoryUploading":Yt.some(_=>_.actor===g)?"mmOwnStory mmHasStory"+(Yt.filter(x=>x.actor===g).every(x=>meetSeen(g,x.id))?" mmSeen":""):"mmOwnStory",onClick:()=>{const own=mmStoryStart(Yt,g,g);et(own?"Story":"Add story",own||null)}},w.createElement("div",{className:"mmOwnStoryAvatar"},an(Z,58),w.createElement("em",{onClick:_=>{_.stopPropagation();et("Add story")}},w.createElement(yh,{size:16}))),"Your story"),!Yt.length&&w.createElement("button",{className:"mmFirstStory",onClick:()=>et("Add story")},"Share your day",w.createElement("small",null,"Add a story for the next 24 hours")),Yt.filter(_=>_.actor!==g).filter((_,i,a)=>a.findIndex(H=>H.actor===_.actor)===i).map(_=>w.createElement("button",{key:_.actor,className:Yt.filter(x=>x.actor===_.actor).every(x=>meetSeen(g,x.id))?"mmSeen":"",onClick:()=>et("Story",mmStoryStart(Yt,_.actor,g))},w.createElement("div",null,an(se(_.actor),58)),se(_.actor).full_name.split(" ")[0].slice(0,10)))),Yt.length>5&&w.createElement("button",{className:"next",onClick:()=>{let _=document.querySelector("#strip");_.scrollBy({left:_.scrollLeft+_.clientWidth>=_.scrollWidth-2?-_.scrollWidth:240,behavior:"smooth"})}},w.createElement(Ay,{size:18}))),w.createElement(mmNotes,{key:g,id:g,rows:_e,person:se,avatar:an,save:shareNote,busy:Ke,go:Le,notice:Ne,reply:replyNote}),w.createElement("section",{className:"box row composer"},an(Z),w.createElement("button",{onClick:()=>et("Create post")},"What’s on your mind, ",Z.full_name.split(" ")[0],"?"),w.createElement("button",{title:"Photo",onClick:()=>et("Add photo")},w.createElement(t_,null)),w.createElement("button",{title:"Video",onClick:()=>et("Add video")},w.createElement(d_,null)),w.createElement("button",{title:"Feeling",onClick:()=>et("Feeling")},w.createElement(o_,null))),w.createElement("div",{className:"row tabs"},["For you","Following"].map(_=>w.createElement("button",{key:_,className:V===_?"selected":"",onClick:()=>I(_)},_)),w.createElement("button",{title:"Filter feed",onClick:()=>et("Filter feed")},w.createElement(u_,{size:18}),["For you","Following"].includes(V)?"Latest":V)),da(feed27.filter(_=>V==="For you"||(V==="Following"?zt(_.actor)||_.via&&zt(_.via.actor):V==="Photos"?_.media&&!/^data:video|\.(mp4|webm)$/i.test(_.media):/^data:video|\.(mp4|webm)$/i.test(_.media))))):w.createElement(w.Fragment,null,w.createElement("div",{className:"row heading"},w.createElement("button",{onClick:()=>Le("Home")},w.createElement(Ty,null)),w.createElement("h2",null,S==="Owner"?"Administration":S==="Saved"?"Saved Posts":S)),S==="Explore"&&w.createElement(w.Fragment,null,w.createElement("section",{className:"box"},w.createElement("h3",null,"Find by user ID"),w.createElement(mmIdSearch,{key:g,term:L,change:q,find:findId,remember:rememberId,render:person=>bi([person])})),!L&&trending(true),w.createElement(mmGallery,{initial:!L,key:L,posts:nn.filter(_=>wi(_.body+" "+se(_.actor).full_name+" "+se(_.actor).username)),card:xu})),S==="Saved"&&da(nn.filter(_=>ae("save").some(H=>H.parent===_.id))),S==="Games"&&w.createElement(MeetGames,{key:"meet-games",uid:g,username:Z.username}),S==="Post"&&da(nn.filter(_=>_.id===location.hash.slice(6))),S==="Profile"&&w.createElement(w.Fragment,null,w.createElement(MeetProfile,{profile:At,avatar:an,posts:nn.filter(x=>x.actor===At.id),follows:Y("follow"),onlineStatus:At.id===g?'Online':(mmStatus.globalOnline[At.id]?'Online':'Offline'),tags:mmStatus.memberTags[At.id]||[],open:et,copy:w.createElement(w.Fragment,null,w.createElement("button",{className:"mmCopy",onClick:()=>mmSend(mmUrl(At.username),"Meet Me profile",Ne)},"Share profile"),w.createElement("button",{className:"mmCopy",onClick:()=>We(async()=>{await navigator.clipboard.writeText(mmUrl(At.username));Ne("Profile link copied")})},"Copy profile link")),actions:At.id===g?w.createElement("button",{className:"soft",onClick:()=>Le("Settings")},"Edit profile"):w.createElement("div",{className:"row"},Va(At),w.createElement("button",{onClick:()=>fa([g,At.id])},"Message"),w.createElement("button",{onClick:()=>We(async()=>{const reason=prompt("Why are you reporting this member? (Optional)");if(reason===null)return;await A("report",{target:At.id,body:reason.trim()||"No reason provided"});Ne(f?"Report saved in demo":"Member reported for review")})},"Report"),w.createElement("button",{onClick:()=>We(async()=>{await A("block",{target:At.id}),Le("Home"),Ne("Account blocked")})},"Block"))}),w.createElement(mmReshared,{key:At.id,posts:nn.filter(_=>_.actor===At.id),shared:sharedBy(At.id),card:xu})),S==="Notifications"&&w.createElement("section",{className:"box stack"},w.createElement(mmAlerts,{key:g,id:g,demo:f}),activity),S==="Messages"&&w.createElement(MeetInbox,{fast,typing:mmStatus.typing,pulse:mmStatus.pulse,dial,online:mmStatus.online,demo:f,key:g,id:g,me:Z,chats:dmChats,members:oe,person:se,avatar:an,select:Ie,start:()=>et("New conversation"),go:Le,run:We,write:A,busy:Ke,notice:Ne,posts:nn,mark:()=>h(n=>n+1)}),S==="Owner"&&w.createElement(MeetOwner,{key:g,id:g,setup:true,exit:()=>Le("Home"),notice:Ne,online:mmStatus.globalOnline}),S==="Settings"&&w.createElement(w.Fragment,null,w.createElement("section",{className:"box"},w.createElement(mmInstall,{notice:Ne}),w.createElement(mmTheme,null),w.createElement(mmAlerts,{key:g,id:g,demo:f,settings:true}),!f&&w.createElement(mmRingSettings,null),!f&&w.createElement(mmNewPass,{key:g,id:g,notice:Ne}),!f&&w.createElement("label",{className:"mmOnlineSetting"},w.createElement("input",{type:"checkbox",checked:!mmStatus.hidden,onChange:mmStatus.toggle}),"Show online status in direct chats")),w.createElement("form",{className:"box stack",onSubmit:_=>{_.preventDefault();const{full_name:H,username:Re,bio:Ye,location:Lt}=Object.fromEntries(new FormData(_.target));We(async()=>{if(!H.trim())throw Error("Enter your name");const ze={full_name:H,username:mmName(Re,b.users,g),bio:Ye,location:Lt,avatar:jt?await s(jt):Z.avatar};f?On({...b,users:b.users.map(Ee=>Ee.id===g?{...Z,...ze}:Ee)}):(ua(await Ze.from("profiles").update(ze).eq("id",g)),await fast.sync()),He(null),jt&&await Th(Z.avatar,g).catch(()=>Ne("Media cleanup incomplete")),Le("Profile");history.replaceState(null,"",mmUrl(ze.username))})}},w.createElement("h3",null,"Edit profile"),"Profile photo",w.createElement("input",{type:"file",disabled:Ke,onChange:_=>{mmPicked(_,true,He,Ne);_.target.value=""}}),w.createElement(mmCamera,{key:"avatar",file:jt,choose:He,busy:Ke,notice:Ne}),["full_name","username","location","bio"].map(_=>w.createElement("label",{key:_},_.replace("_"," "),w.createElement("input",{name:_,required:_==="full_name"||_==="username",maxLength:_==="bio"?180:50,pattern:_==="username"?"[a-zA-Z0-9_.]{3,40}":void 0,defaultValue:Z[_]}))),c,w.createElement("button",{className:"primary",disabled:Ke},"Save changes")),w.createElement("div",{className:"box stack"},ae("block").map(_=>w.createElement("button",{key:_.id,onClick:()=>ha("block",{},_)},"Unblock ",se(_.target).full_name)),w.createElement(MeetOwner,{key:g,id:g,open:()=>{location.hash='owner'},online:mmStatus.globalOnline}),w.createElement("button",{onClick:()=>et("Community & privacy")},w.createElement(s_,null),"Community & privacy"),w.createElement("button",{onClick:Mu},w.createElement(n_,null),f?"Exit demo":"Sign out"))))),w.createElement("aside",{className:"right"},w.createElement("section",{className:"box"},w.createElement("h3",null,"Add someone"),w.createElement("small",null,"Your user ID · @"+Z.username),w.createElement("button",{className:"soft",style:{marginTop:12,width:"100%"},onClick:()=>{Le("Explore");requestAnimationFrame(()=>document.querySelector(".mmIdSearch input")?.focus())}},"Find by user ID")),trending(false),S!=="Messages"&&S!=="Settings"&&w.createElement(mmInstall,{notice:Ne}),w.createElement("button",{className:"footer",onClick:()=>et("Community & privacy")},"Privacy · Community guidelines"))),w.createElement("div",{role:"navigation",className:"mmSnapDock"+(S==="Messages"&&oe.length||j?" mmDockHidden":""),"aria-label":"Main navigation"},w.createElement("button",{"aria-label":"Messages",title:"Messages",className:S==="Messages"?"active":"",onClick:()=>Le("Messages")},w.createElement(a_,null),w.createElement("span",{className:"mmDockLabel"},"Connect"),dmUnread>0&&w.createElement("i",null,dmUnread>9?"9+":dmUnread)),w.createElement("button",{ "aria-label":"Create post",title:"Share a post",className:"mmDockCamera",onClick:()=>et("Create post")},w.createElement("svg",{viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.8,strokeLinecap:"round",strokeLinejoin:"round"},w.createElement("path",{d:"M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"}),w.createElement("circle",{cx:12,cy:13,r:4})),w.createElement("span",{className:"mmDockLabel"},"Share")),w.createElement("button",{"aria-label":"Explore",title:"Discover",className:S==="Explore"?"active":"",onClick:()=>Le("Explore")},w.createElement("svg",{viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.8,strokeLinecap:"round",strokeLinejoin:"round"},w.createElement("path",{d:"M12 22s8-7.2 8-13a8 8 0 1 0-16 0c0 5.8 8 13 8 13Z"}),w.createElement("circle",{cx:12,cy:9,r:2.5})),w.createElement("span",{className:"mmDockLabel"},"Discover")),w.createElement("button",{"aria-label":"Profile",title:"Profile",className:S==="Profile"?"active":"",onClick:()=>Le("Profile")},w.createElement("svg",{viewBox:"0 0 24 24",fill:"none",stroke:"currentColor",strokeWidth:1.8,strokeLinecap:"round",strokeLinejoin:"round"},w.createElement("circle",{cx:12,cy:8,r:3.5}),w.createElement("path",{d:"M4.5 21a7.5 7.5 0 0 1 15 0"})),w.createElement("span",{className:"mmDockLabel"},"Profile"))),j&&w.createElement("div",{className:"overlay",onMouseDown:_=>{!Ke&&_.target===_.currentTarget&&z("")}},w.createElement("section",{role:"dialog","aria-label":j,className:"box stack"},w.createElement("div",{className:"row"},w.createElement("h3",null,j),w.createElement("button",{disabled:Ke,"aria-label":"Close",onClick:()=>z("")},w.createElement(Ry,null))),["Create post","Add photo","Add video","Feeling","Add story","Edit post"].includes(j)&&w.createElement("form",{className:"stack",onSubmit:_=>{_.preventDefault(),We(async()=>{if(!jt&&!J?.media&&!ve.trim()&&!mmSong)throw Error("Add text, music, a photo or a video.");const storyText=j==="Add story"&&!jt&&msTheme?"[mm-theme:"+msTheme+"]\n"+ve.trim():ve.trim();if(storyText.length>2000)throw Error("Please shorten your story.");const trackBody=await mmSaveSong(mmSong,g,storyText,true);const packedBody=j==="Add story"||!postCollabs.length?trackBody:mmCollabFlag+JSON.stringify(postCollabs)+"\n"+trackBody;let H=jt?await s(jt,true):J?.media||"";await A(j==="Add story"?"story":"post",{body:packedBody,media:H},null,J?.id);if(J?.song?.path&&J.song.path!==mmSong?.path)await mmCleanSong(J.song,g).catch(()=>Ne("Song cleanup incomplete"));mmSetSong(null);jt&&J?.media&&await Th(J.media,g).catch(()=>Ne("Media cleanup incomplete")),I("For you"),Le("Home"),Ne("Changes saved")})}},yn(Z),w.createElement("small",null,"Audience in Meet Me · You and people you follow."),w.createElement("textarea",{autoFocus:!0,maxLength:"2000",placeholder:j==="Add story"?"Share a moment…":"What’s on your mind?",value:ve,onChange:_=>Ct(_.target.value)}),w.createElement("div",{className:"row"},["✨","😊","❤️","🔥","🌈","🙌"].map(_=>w.createElement("button",{type:"button",key:_,onClick:()=>Ct(ve+_)},_))),j==="Add story"&&(jt?w.createElement("small",null,"Visible in stories for 24 hours"):w.createElement(mmStoryStyle,{theme:msTheme,change:msChoose,body:ve,add:Ct})),j!=="Add story"&&w.createElement("label",{className:"mmCollabPicker"},w.createElement("b",null,"🤝 Add collaborators"),w.createElement("small",null,"Select up to 5 members to appear as collaborators on this post."),w.createElement("select",{multiple:true,value:postCollabs,onChange:e=>setPostCollabs(Array.from(e.target.selectedOptions).map(o=>o.value).slice(0,5)),"aria-label":"Choose post collaborators"},...xt.filter(x=>x.id!==g&&zt(x.id)).map(x=>w.createElement("option",{key:x.id,value:x.id},x.full_name+" · @"+x.username)))),w.createElement("label",null,w.createElement(Pb,{size:18})," Photo or video · up to 500 MB",w.createElement("input",{type:"file",disabled:Ke,onChange:_=>{mmPicked(_,false,He,Ne);_.target.value=""}})),w.createElement(mmCamera,{key:j,file:jt,choose:He,busy:Ke,notice:Ne}),j==="Add story"&&w.createElement(mmVideoRecorder,{choose:He,busy:Ke,notice:Ne}),w.createElement(mmAddMusic,{song:mmSong,setSong:mmSetSong,busy:Ke,notice:Ne}),c,w.createElement("button",{className:"primary",disabled:Ke},Ke?"Saving…":J?"Save changes":j==="Add story"?"Share story":"Share post")),j==="Filter feed"&&["For you","Following","Photos","Videos"].map(_=>w.createElement("button",{key:_,onClick:()=>{I(_),z("")}},_,_===V&&w.createElement(Xb,null))),j==="Story"&&tt<0&&w.createElement("p",null,"This story is no longer available."),
  j==="Story"&&tt>=0&&w.createElement(MeetMoment,{key:J.id,item:J,stories:Yt,index:tt,select:Q,close:()=>z(""),author:yn(se(J.actor),bu(J.created_at)),remove:J.actor===g&&Or(),uid:g,add:()=>et("Add story"),reply:text=>A("message",{members:[g,J.actor].sort(),body:"↪ Your story"+(J.body?" · "+J.body.slice(0,68):"")+"\n"+text})}),
  ["Likes","Followers","Following"].includes(j)&&w.createElement("div",{className:"mmListing"},(()=>{
  const ids=j==="Likes"?Y("like").filter(x=>x.parent===J.id).map(x=>x.actor):Y("follow").filter(x=>j==="Followers"?x.target===J.id:x.actor===J.id).map(x=>j==="Followers"?x.actor:x.target)
@@ -5266,76 +5314,76 @@ html[data-theme="night"] body #root main section.box.stories,
 html[data-theme="night"] body #root main .stories,
 html[data-theme="day"] body #root main section.box.stories,
 html[data-theme="day"] body #root main .stories {
-  background: #fff !important;
-  background-color: #fff !important;
-  color: #171923 !important;
-  border-color: #ececf2 !important;
-  box-shadow: none !important;
+background: #fff !important;
+background-color: #fff !important;
+color: #171923 !important;
+border-color: #ececf2 !important;
+box-shadow: none !important;
 }
 html[data-theme="night"] body #root main section.box.stories #strip,
 html[data-theme="day"] body #root main section.box.stories #strip {
-  background: #fff !important;
-  color: #171923 !important;
+background: #fff !important;
+color: #171923 !important;
 }
 html[data-theme="night"] body #root main section.box.stories #strip > button,
 html[data-theme="day"] body #root main section.box.stories #strip > button {
-  color: #171923 !important;
-  background: transparent !important;
+color: #171923 !important;
+background: transparent !important;
 }
 
 /* Viewed stories: show a clean black ring after the story has been seen. */
 #root main section.box.stories #strip > button.mmSeen > div {
-  background: #fff !important;
-  background-image: none !important;
-  padding: 3px !important;
-  border: 0 !important;
-  outline: 0 !important;
-  box-shadow: 0 0 0 1px #d7d9e0 !important;
+background: #fff !important;
+background-image: none !important;
+padding: 3px !important;
+border: 0 !important;
+outline: 0 !important;
+box-shadow: 0 0 0 1px #d7d9e0 !important;
 }
 #root main section.box.stories #strip > button.mmSeen > div > .avatar,
 #root main section.box.stories #strip > button.mmSeen img,
 #root main section.box.stories #strip > button.mmSeen .avatar {
-  border: 3px solid #fff !important;
-  outline: 0 !important;
-  box-shadow: none !important;
+border: 3px solid #fff !important;
+outline: 0 !important;
+box-shadow: none !important;
 }
 </style>
 
 <style id="meet-me-own-story-plus-fix">
 /* Keep the own-story plus badge fully visible and centered on the avatar edge. */
 #root main section.box.stories #strip > button.mmOwnStory > .mmOwnStoryAvatar {
-  position: relative !important;
-  overflow: visible !important;
+position: relative !important;
+overflow: visible !important;
 }
 #root main section.box.stories #strip > button.mmOwnStory > .mmOwnStoryAvatar > em {
-  position: absolute !important;
-  right: 2px !important;
-  bottom: 2px !important;
-  z-index: 5 !important;
-  display: grid !important;
-  place-items: center !important;
-  width: 24px !important;
-  height: 24px !important;
-  min-width: 24px !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  box-sizing: border-box !important;
-  border: 2px solid #fff !important;
-  border-radius: 50% !important;
-  background: #1877f2 !important;
-  color: #fff !important;
-  line-height: 1 !important;
+position: absolute !important;
+right: 2px !important;
+bottom: 2px !important;
+z-index: 5 !important;
+display: grid !important;
+place-items: center !important;
+width: 24px !important;
+height: 24px !important;
+min-width: 24px !important;
+margin: 0 !important;
+padding: 0 !important;
+box-sizing: border-box !important;
+border: 2px solid #fff !important;
+border-radius: 50% !important;
+background: #1877f2 !important;
+color: #fff !important;
+line-height: 1 !important;
 }
 #root main section.box.stories #strip > button.mmOwnStory > .mmOwnStoryAvatar > em svg {
-  display: block !important;
-  width: 14px !important;
-  height: 14px !important;
-  stroke-width: 2.5px !important;
+display: block !important;
+width: 14px !important;
+height: 14px !important;
+stroke-width: 2.5px !important;
 }
 #root main section.box.stories #strip > button.mmOwnStory.mmSeen > .mmOwnStoryAvatar {
-  background: #fff !important;
-  background-image: none !important;
-  box-shadow: 0 0 0 1px #d7d9e0 !important;
+background: #fff !important;
+background-image: none !important;
+box-shadow: 0 0 0 1px #d7d9e0 !important;
 }
 </style>
 
@@ -5343,24 +5391,24 @@ html[data-theme="day"] body #root main section.box.stories #strip > button {
 /* Keep the Stories strip in sync with the selected app theme. */
 :root[data-theme="day"] body #root main section.box.stories,
 :root[data-theme="day"] body #root main section.box.stories #strip {
-  background:#fff!important;color:#171923!important;
+background:#fff!important;color:#171923!important;
 }
 :root[data-theme="day"] body #root main section.box.stories #strip>button {color:#171923!important}
 :root[data-theme="night"] body #root main section.box.stories,
 :root[data-theme="night"] body #root main section.box.stories #strip {
-  background:#191b29!important;background-color:#191b29!important;color:#f3f4fc!important;
-  border-color:#303344!important;
+background:#191b29!important;background-color:#191b29!important;color:#f3f4fc!important;
+border-color:#303344!important;
 }
 :root[data-theme="night"] body #root main section.box.stories #strip>button {color:#f3f4fc!important}
 :root[data-theme="night"] body #root main section.box.stories #strip>button.mmSeen>div,
 :root[data-theme="night"] body #root main section.box.stories #strip>button.mmOwnStory.mmSeen>.mmOwnStoryAvatar {
-  background:#fff!important;background-image:none!important;
-  box-shadow:0 0 0 1px #fff!important;
+background:#fff!important;background-image:none!important;
+box-shadow:0 0 0 1px #fff!important;
 }
 :root[data-theme="day"] body #root main section.box.stories #strip>button.mmSeen>div,
 :root[data-theme="day"] body #root main section.box.stories #strip>button.mmOwnStory.mmSeen>.mmOwnStoryAvatar {
-  background:#fff!important;background-image:none!important;
-  box-shadow:0 0 0 1px #d7d9e0!important;
+background:#fff!important;background-image:none!important;
+box-shadow:0 0 0 1px #d7d9e0!important;
 }
 /* Story viewer follows Day/Night too, while keeping seen-story progress readable. */
 :root[data-theme="day"] .overlay:has(.mmMoment){background:#ffffffed!important}
@@ -5389,167 +5437,167 @@ html[data-theme="day"] body #root main section.box.stories #strip > button {
 html[data-theme="night"] body #root main .stories,
 html[data-theme="night"] body #root main section.box.stories,
 html[data-theme="night"] body #root main .stories #strip {
-  background:#191b29!important;background-color:#191b29!important;
-  color:#f3f4fc!important;border-color:#303344!important;
+background:#191b29!important;background-color:#191b29!important;
+color:#f3f4fc!important;border-color:#303344!important;
 }
 html[data-theme="night"] body #root main .stories #strip>button {
-  color:#f3f4fc!important;background:transparent!important;
+color:#f3f4fc!important;background:transparent!important;
 }
 html[data-theme="night"] body #root main .stories #strip>button>div {
-  border-color:transparent!important;
+border-color:transparent!important;
 }
 html[data-theme="night"] body #root main .stories #strip>button>div>.avatar,
 html[data-theme="night"] body #root main .stories #strip>button .avatar {
-  border-color:#191b29!important;
+border-color:#191b29!important;
 }
 html[data-theme="night"] body #root main .stories #strip>button.mmSeen>div,
 html[data-theme="night"] body #root main .stories #strip>button.mmOwnStory.mmSeen>.mmOwnStoryAvatar {
-  background:#fff!important;background-image:none!important;
-  box-shadow:0 0 0 1px #fff!important;
+background:#fff!important;background-image:none!important;
+box-shadow:0 0 0 1px #fff!important;
 }
 html[data-theme="day"] body #root main .stories,
 html[data-theme="day"] body #root main section.box.stories,
 html[data-theme="day"] body #root main .stories #strip {
-  background:#fff!important;background-color:#fff!important;color:#171923!important;
+background:#fff!important;background-color:#fff!important;color:#171923!important;
 }
 html[data-theme="day"] body #root main .stories #strip>button {color:#171923!important}
 html[data-theme="day"] body #root main .stories #strip>button.mmSeen>div,
 html[data-theme="day"] body #root main .stories #strip>button.mmOwnStory.mmSeen>.mmOwnStoryAvatar {
-  background:#fff!important;background-image:none!important;
-  box-shadow:0 0 0 1px #d7d9e0!important;
+background:#fff!important;background-image:none!important;
+box-shadow:0 0 0 1px #d7d9e0!important;
 }
 /* The composer action is a surface, not a white input, in Night mode. */
 html[data-theme="night"] body #root main .composer {
-  background:#191b29!important;border-color:#303344!important;color:#f3f4fc!important;
+background:#191b29!important;border-color:#303344!important;color:#f3f4fc!important;
 }
 html[data-theme="night"] body #root main .composer button:first-of-type {
-  background:#222537!important;color:#b9beda!important;border:1px solid #3b4057!important;
+background:#222537!important;color:#b9beda!important;border:1px solid #3b4057!important;
 }
 html[data-theme="night"] body #root main .composer button:not(:first-of-type) {
-  background:transparent!important;
+background:transparent!important;
 }
 html[data-theme="day"] body #root main .composer {
-  background:#fff!important;color:#171923!important;
+background:#fff!important;color:#171923!important;
 }
 html[data-theme="day"] body #root main .composer button:first-of-type {
-  background:#f5f6fb!important;color:#737789!important;
+background:#f5f6fb!important;color:#737789!important;
 }
 /* Keep the own-story add badge legible against either avatar ring. */
 html[data-theme="night"] body #root main .stories #strip>button.mmOwnStory .mmOwnStoryAvatar>em {
-  border-color:#191b29!important;
+border-color:#191b29!important;
 }
 </style>
 
 <style id="meet-me-compact-story-circles">
 /* Compact Instagram-style story avatars: smaller circles and tighter spacing. */
 #root main section.box.stories #strip {
-  gap:12px!important;
-  min-height:88px!important;
-  padding:0 2px 3px!important;
-  align-items:flex-start!important;
+gap:12px!important;
+min-height:88px!important;
+padding:0 2px 3px!important;
+align-items:flex-start!important;
 }
 #root main section.box.stories #strip>button {
-  flex:0 0 70px!important;
-  width:70px!important;min-width:70px!important;max-width:70px!important;
-  gap:5px!important;font-size:11px!important;line-height:1.15!important;
+flex:0 0 70px!important;
+width:70px!important;min-width:70px!important;max-width:70px!important;
+gap:5px!important;font-size:11px!important;line-height:1.15!important;
 }
 #root main section.box.stories #strip>button>div,
 #root main section.box.stories #strip>button>.mmOwnStoryAvatar {
-  width:64px!important;height:64px!important;
-  min-width:64px!important;min-height:64px!important;
-  box-sizing:border-box!important;padding:3px!important;
-  border-radius:50%!important;
+width:64px!important;height:64px!important;
+min-width:64px!important;min-height:64px!important;
+box-sizing:border-box!important;padding:3px!important;
+border-radius:50%!important;
 }
 #root main section.box.stories #strip>button>div>.avatar,
 #root main section.box.stories #strip>button>div>img,
 #root main section.box.stories #strip>button>.mmOwnStoryAvatar>.avatar,
 #root main section.box.stories #strip>button>.mmOwnStoryAvatar>img {
-  width:100%!important;height:100%!important;
-  min-width:0!important;min-height:0!important;
-  object-fit:cover!important;border-radius:50%!important;
+width:100%!important;height:100%!important;
+min-width:0!important;min-height:0!important;
+object-fit:cover!important;border-radius:50%!important;
 }
 #root main section.box.stories #strip>button>div>em,
 #root main section.box.stories #strip>button>.mmOwnStoryAvatar>em {
-  width:20px!important;height:20px!important;min-width:20px!important;
-  right:-1px!important;bottom:-1px!important;
+width:20px!important;height:20px!important;min-width:20px!important;
+right:-1px!important;bottom:-1px!important;
 }
 @media(max-width:520px){
-  #root main section.box.stories #strip{gap:10px!important;min-height:86px!important}
-  #root main section.box.stories #strip>button{flex-basis:68px!important;width:68px!important;min-width:68px!important;max-width:68px!important}
-  #root main section.box.stories #strip>button>div,
-  #root main section.box.stories #strip>button>.mmOwnStoryAvatar{width:62px!important;height:62px!important;min-width:62px!important;min-height:62px!important}
+#root main section.box.stories #strip{gap:10px!important;min-height:86px!important}
+#root main section.box.stories #strip>button{flex-basis:68px!important;width:68px!important;min-width:68px!important;max-width:68px!important}
+#root main section.box.stories #strip>button>div,
+#root main section.box.stories #strip>button>.mmOwnStoryAvatar{width:62px!important;height:62px!important;min-width:62px!important;min-height:62px!important}
 }
 </style>
 
 <style id="meet-me-notification-bell-polish">
 /* Header notification bell: balanced circular button, clear icon and badge. */
 .mmTopTools .tools button[aria-label="Notifications"]{
-  position:relative!important;display:grid!important;place-items:center!important;
-  width:42px!important;height:42px!important;min-width:42px!important;
-  padding:0!important;border:1px solid #e4e5ee!important;border-radius:50%!important;
-  background:#f3f4fa!important;color:#4b4f67!important;
-  box-shadow:0 2px 7px #1719230c!important;transition:background .18s ease,transform .18s ease,border-color .18s ease!important;
+position:relative!important;display:grid!important;place-items:center!important;
+width:42px!important;height:42px!important;min-width:42px!important;
+padding:0!important;border:1px solid #e4e5ee!important;border-radius:50%!important;
+background:#f3f4fa!important;color:#4b4f67!important;
+box-shadow:0 2px 7px #1719230c!important;transition:background .18s ease,transform .18s ease,border-color .18s ease!important;
 }
 .mmTopTools .tools button[aria-label="Notifications"] svg{
-  display:block!important;width:21px!important;height:21px!important;
-  color:inherit!important;stroke:currentColor!important;stroke-width:1.9!important;
+display:block!important;width:21px!important;height:21px!important;
+color:inherit!important;stroke:currentColor!important;stroke-width:1.9!important;
 }
 .mmTopTools .tools button[aria-label="Notifications"]:hover{
-  background:#e9e7ff!important;color:#6944e8!important;border-color:#d6ceff!important;transform:translateY(-1px)!important;
+background:#e9e7ff!important;color:#6944e8!important;border-color:#d6ceff!important;transform:translateY(-1px)!important;
 }
 .mmTopTools .tools button[aria-label="Notifications"] i{
-  position:absolute!important;top:3px!important;right:3px!important;
-  width:10px!important;height:10px!important;border:2px solid #f3f4fa!important;
-  background:#ef4778!important;border-radius:50%!important;
+position:absolute!important;top:3px!important;right:3px!important;
+width:10px!important;height:10px!important;border:2px solid #f3f4fa!important;
+background:#ef4778!important;border-radius:50%!important;
 }
 :root[data-theme="night"] .mmTopTools .tools button[aria-label="Notifications"]{
-  background:#292c42!important;color:#eef0ff!important;border-color:#41465f!important;
-  box-shadow:0 2px 8px #0003!important;
+background:#292c42!important;color:#eef0ff!important;border-color:#41465f!important;
+box-shadow:0 2px 8px #0003!important;
 }
 :root[data-theme="night"] .mmTopTools .tools button[aria-label="Notifications"]:hover{
-  background:#39305d!important;color:#d6caff!important;border-color:#6655a0!important;
+background:#39305d!important;color:#d6caff!important;border-color:#6655a0!important;
 }
 :root[data-theme="night"] .mmTopTools .tools button[aria-label="Notifications"] i{
-  border-color:#292c42!important;background:#ff668e!important;
+border-color:#292c42!important;background:#ff668e!important;
 }
 @media(max-width:520px){
- .mmTopTools .tools button[aria-label="Notifications"]{width:38px!important;height:38px!important;min-width:38px!important}
- .mmTopTools .tools button[aria-label="Notifications"] svg{width:19px!important;height:19px!important}
+.mmTopTools .tools button[aria-label="Notifications"]{width:38px!important;height:38px!important;min-width:38px!important}
+.mmTopTools .tools button[aria-label="Notifications"] svg{width:19px!important;height:19px!important}
 }
 </style>
 
 <style id="meet-me-story-avatar-size-final">
 /* Final sizing: keep every story avatar compact and prevent the own-story ring from expanding. */
 #root main section.box.stories #strip>button{
-  flex:0 0 70px!important;width:70px!important;min-width:70px!important;max-width:70px!important;
-  overflow:visible!important;gap:5px!important;
+flex:0 0 70px!important;width:70px!important;min-width:70px!important;max-width:70px!important;
+overflow:visible!important;gap:5px!important;
 }
 #root main section.box.stories #strip>button>div,
 #root main section.box.stories #strip>button>.mmOwnStoryAvatar{
-  display:grid!important;position:relative!important;box-sizing:border-box!important;
-  width:64px!important;height:64px!important;min-width:64px!important;min-height:64px!important;
-  max-width:64px!important;max-height:64px!important;aspect-ratio:1/1!important;
-  padding:3px!important;border-radius:50%!important;overflow:visible!important;
+display:grid!important;position:relative!important;box-sizing:border-box!important;
+width:64px!important;height:64px!important;min-width:64px!important;min-height:64px!important;
+max-width:64px!important;max-height:64px!important;aspect-ratio:1/1!important;
+padding:3px!important;border-radius:50%!important;overflow:visible!important;
 }
 #root main section.box.stories #strip>button>div>.avatar,
 #root main section.box.stories #strip>button>.mmOwnStoryAvatar>.avatar{
-  display:block!important;width:100%!important;height:100%!important;
-  min-width:0!important;max-width:none!important;min-height:0!important;max-height:none!important;
-  box-sizing:border-box!important;object-fit:cover!important;border-radius:50%!important;
+display:block!important;width:100%!important;height:100%!important;
+min-width:0!important;max-width:none!important;min-height:0!important;max-height:none!important;
+box-sizing:border-box!important;object-fit:cover!important;border-radius:50%!important;
 }
 #root main section.box.stories #strip>button>.mmOwnStoryAvatar>em{
-  right:-2px!important;bottom:-1px!important;width:22px!important;height:22px!important;
-  min-width:22px!important;max-width:22px!important;padding:0!important;
+right:-2px!important;bottom:-1px!important;width:22px!important;height:22px!important;
+min-width:22px!important;max-width:22px!important;padding:0!important;
 }
 #root main section.box.stories #strip{min-height:82px!important;gap:12px!important}
 @media(max-width:520px){
- #root main section.box.stories #strip>button{flex-basis:66px!important;width:66px!important;min-width:66px!important;max-width:66px!important}
- #root main section.box.stories #strip>button>div,
- #root main section.box.stories #strip>button>.mmOwnStoryAvatar{
-  width:60px!important;height:60px!important;min-width:60px!important;min-height:60px!important;
-  max-width:60px!important;max-height:60px!important;
- }
- #root main section.box.stories #strip{min-height:78px!important;gap:10px!important}
+#root main section.box.stories #strip>button{flex-basis:66px!important;width:66px!important;min-width:66px!important;max-width:66px!important}
+#root main section.box.stories #strip>button>div,
+#root main section.box.stories #strip>button>.mmOwnStoryAvatar{
+width:60px!important;height:60px!important;min-width:60px!important;min-height:60px!important;
+max-width:60px!important;max-height:60px!important;
+}
+#root main section.box.stories #strip{min-height:78px!important;gap:10px!important}
 }
 </style>
 
@@ -5557,170 +5605,170 @@ html[data-theme="night"] body #root main .stories #strip>button.mmOwnStory .mmOw
 /* Thin, neat story rings: avoid the chunky double border around profile photos. */
 #root main section.box.stories #strip>button>div,
 #root main section.box.stories #strip>button>.mmOwnStoryAvatar{
-  padding:2px!important;
+padding:2px!important;
 }
 #root main section.box.stories #strip>button>div>.avatar,
 #root main section.box.stories #strip>button>.mmOwnStoryAvatar>.avatar{
-  border:1px solid #fff!important;
+border:1px solid #fff!important;
 }
 #root main section.box.stories #strip>button.mmSeen>div,
 #root main section.box.stories #strip>button.mmOwnStory.mmSeen>.mmOwnStoryAvatar{
-  box-shadow:0 0 0 1px #d7d9e0!important;
+box-shadow:0 0 0 1px #d7d9e0!important;
 }
 </style>
 
 <style id="meet-me-story-size-hotfix">
 /* Compact story circles: this rule is intentionally last inside <head>. */
 #root main section.box.stories #strip > button {
-  flex: 0 0 62px !important;
-  width: 62px !important;
-  min-width: 62px !important;
-  max-width: 62px !important;
-  gap: 5px !important;
-  overflow: visible !important;
+flex: 0 0 62px !important;
+width: 62px !important;
+min-width: 62px !important;
+max-width: 62px !important;
+gap: 5px !important;
+overflow: visible !important;
 }
 #root main section.box.stories #strip > button > div,
 #root main section.box.stories #strip > button > .mmOwnStoryAvatar {
-  width: 54px !important;
-  height: 54px !important;
-  min-width: 54px !important;
-  min-height: 54px !important;
-  max-width: 54px !important;
-  max-height: 54px !important;
-  padding: 2px !important;
-  box-sizing: border-box !important;
-  border-radius: 50% !important;
-  display: grid !important;
-  place-items: center !important;
-  overflow: visible !important;
+width: 54px !important;
+height: 54px !important;
+min-width: 54px !important;
+min-height: 54px !important;
+max-width: 54px !important;
+max-height: 54px !important;
+padding: 2px !important;
+box-sizing: border-box !important;
+border-radius: 50% !important;
+display: grid !important;
+place-items: center !important;
+overflow: visible !important;
 }
 #root main section.box.stories #strip > button > div > .avatar,
 #root main section.box.stories #strip > button > .mmOwnStoryAvatar > .avatar {
-  width: 100% !important;
-  height: 100% !important;
-  min-width: 0 !important;
-  min-height: 0 !important;
-  max-width: none !important;
-  max-height: none !important;
-  border: 1px solid #fff !important;
-  border-radius: 50% !important;
-  box-sizing: border-box !important;
-  object-fit: cover !important;
+width: 100% !important;
+height: 100% !important;
+min-width: 0 !important;
+min-height: 0 !important;
+max-width: none !important;
+max-height: none !important;
+border: 1px solid #fff !important;
+border-radius: 50% !important;
+box-sizing: border-box !important;
+object-fit: cover !important;
 }
 #root main section.box.stories #strip > button.mmSeen > div,
 #root main section.box.stories #strip > button.mmOwnStory.mmSeen > .mmOwnStoryAvatar {
-  background: #fff !important;
-  background-image: none !important;
-  box-shadow: 0 0 0 1px #d7d9e0 !important;
+background: #fff !important;
+background-image: none !important;
+box-shadow: 0 0 0 1px #d7d9e0 !important;
 }
 #root main section.box.stories #strip > button.mmOwnStory > .mmOwnStoryAvatar > em {
-  right: -1px !important;
-  bottom: -1px !important;
-  width: 19px !important;
-  height: 19px !important;
-  min-width: 19px !important;
-  max-width: 19px !important;
-  border: 2px solid #fff !important;
-  box-sizing: border-box !important;
+right: -1px !important;
+bottom: -1px !important;
+width: 19px !important;
+height: 19px !important;
+min-width: 19px !important;
+max-width: 19px !important;
+border: 2px solid #fff !important;
+box-sizing: border-box !important;
 }
 #root main section.box.stories #strip > button.mmOwnStory > .mmOwnStoryAvatar > em svg {
-  width: 11px !important;
-  height: 11px !important;
+width: 11px !important;
+height: 11px !important;
 }
 #root main section.box.stories #strip { min-height: 72px !important; gap: 9px !important; }
 @media (max-width:520px) {
-  #root main section.box.stories #strip > button {
-    flex-basis: 58px !important; width: 58px !important; min-width: 58px !important; max-width: 58px !important;
-  }
-  #root main section.box.stories #strip > button > div,
-  #root main section.box.stories #strip > button > .mmOwnStoryAvatar {
-    width: 50px !important; height: 50px !important;
-    min-width: 50px !important; min-height: 50px !important;
-    max-width: 50px !important; max-height: 50px !important;
-  }
+#root main section.box.stories #strip > button {
+flex-basis: 58px !important; width: 58px !important; min-width: 58px !important; max-width: 58px !important;
+}
+#root main section.box.stories #strip > button > div,
+#root main section.box.stories #strip > button > .mmOwnStoryAvatar {
+width: 50px !important; height: 50px !important;
+min-width: 50px !important; min-height: 50px !important;
+max-width: 50px !important; max-height: 50px !important;
+}
 }
 </style>
 
 <style id="meet-me-own-story-hard-override">
 /* Strong, specific override for the actual Your story avatar wrapper. */
 html body #strip > button.mmOwnStory > div.mmOwnStoryAvatar {
-  display: grid !important;
-  width: 50px !important;
-  height: 50px !important;
-  min-width: 50px !important;
-  min-height: 50px !important;
-  max-width: 50px !important;
-  max-height: 50px !important;
-  padding: 2px !important;
-  box-sizing: border-box !important;
-  border-radius: 50% !important;
-  overflow: visible !important;
+display: grid !important;
+width: 50px !important;
+height: 50px !important;
+min-width: 50px !important;
+min-height: 50px !important;
+max-width: 50px !important;
+max-height: 50px !important;
+padding: 2px !important;
+box-sizing: border-box !important;
+border-radius: 50% !important;
+overflow: visible !important;
 }
 html body #strip > button.mmOwnStory > div.mmOwnStoryAvatar > span.avatar {
-  display: grid !important;
-  width: 46px !important;
-  height: 46px !important;
-  min-width: 46px !important;
-  min-height: 46px !important;
-  max-width: 46px !important;
-  max-height: 46px !important;
-  border: 1px solid #fff !important;
-  box-sizing: border-box !important;
-  border-radius: 50% !important;
-  overflow: hidden !important;
+display: grid !important;
+width: 46px !important;
+height: 46px !important;
+min-width: 46px !important;
+min-height: 46px !important;
+max-width: 46px !important;
+max-height: 46px !important;
+border: 1px solid #fff !important;
+box-sizing: border-box !important;
+border-radius: 50% !important;
+overflow: hidden !important;
 }
 html body #strip > button.mmOwnStory {
-  flex: 0 0 56px !important;
-  width: 56px !important;
-  min-width: 56px !important;
-  max-width: 56px !important;
+flex: 0 0 56px !important;
+width: 56px !important;
+min-width: 56px !important;
+max-width: 56px !important;
 }
 html body #strip > button.mmOwnStory > div.mmOwnStoryAvatar > em {
-  width: 18px !important;
-  height: 18px !important;
-  min-width: 18px !important;
-  max-width: 18px !important;
-  right: -1px !important;
-  bottom: -1px !important;
+width: 18px !important;
+height: 18px !important;
+min-width: 18px !important;
+max-width: 18px !important;
+right: -1px !important;
+bottom: -1px !important;
 }
 </style>
 
 <style id="meet-me-story-specificity-fix">
 /* Match and exceed the older #root-based rules that were overriding the size. */
 html body #root main section.box.stories #strip > button.mmOwnStory > div.mmOwnStoryAvatar {
-  width: 50px !important;
-  height: 50px !important;
-  min-width: 50px !important;
-  min-height: 50px !important;
-  max-width: 50px !important;
-  max-height: 50px !important;
-  padding: 2px !important;
-  box-sizing: border-box !important;
-  display: grid !important;
-  border-radius: 50% !important;
+width: 50px !important;
+height: 50px !important;
+min-width: 50px !important;
+min-height: 50px !important;
+max-width: 50px !important;
+max-height: 50px !important;
+padding: 2px !important;
+box-sizing: border-box !important;
+display: grid !important;
+border-radius: 50% !important;
 }
 html body #root main section.box.stories #strip > button.mmOwnStory > div.mmOwnStoryAvatar > span.avatar {
-  width: 46px !important;
-  height: 46px !important;
-  min-width: 46px !important;
-  min-height: 46px !important;
-  max-width: 46px !important;
-  max-height: 46px !important;
-  border: 1px solid #fff !important;
-  box-sizing: border-box !important;
-  border-radius: 50% !important;
+width: 46px !important;
+height: 46px !important;
+min-width: 46px !important;
+min-height: 46px !important;
+max-width: 46px !important;
+max-height: 46px !important;
+border: 1px solid #fff !important;
+box-sizing: border-box !important;
+border-radius: 50% !important;
 }
 html body #root main section.box.stories #strip > button.mmOwnStory {
-  flex: 0 0 56px !important;
-  width: 56px !important;
-  min-width: 56px !important;
-  max-width: 56px !important;
+flex: 0 0 56px !important;
+width: 56px !important;
+min-width: 56px !important;
+max-width: 56px !important;
 }
 html body #root main section.box.stories #strip > button.mmOwnStory > div.mmOwnStoryAvatar > em {
-  width: 18px !important;
-  height: 18px !important;
-  min-width: 18px !important;
-  max-width: 18px !important;
+width: 18px !important;
+height: 18px !important;
+min-width: 18px !important;
+max-width: 18px !important;
 }
 </style>
 
@@ -5840,8 +5888,8 @@ html body #root main section.box.stories #strip > button.mmOwnStory > div.mmOwnS
 
 <style id="meet-me-hide-dock-in-chat">
 @media(max-width:720px){
-  .mmSnapDock.mmDockHidden{display:none!important;visibility:hidden!important;pointer-events:none!important}
-  body:has(.mmSnapDock.mmDockHidden) main{padding-bottom:env(safe-area-inset-bottom)!important}
+.mmSnapDock.mmDockHidden{display:none!important;visibility:hidden!important;pointer-events:none!important}
+body:has(.mmSnapDock.mmDockHidden) main{padding-bottom:env(safe-area-inset-bottom)!important}
 }
 </style>
 <style id="meet-me-premium-visual-polish">
@@ -5870,12 +5918,12 @@ input:focus,textarea:focus,select:focus{border-color:#b8a6ff!important;box-shado
 button:focus-visible,a:focus-visible{outline:3px solid #a891ff;outline-offset:3px;border-radius:10px}
 img{max-width:100%}
 @media(max-width:720px){
- body{background:#f8f7fc}
- header{box-shadow:0 3px 18px #30205b0a}
- .wrap{padding-left:15px;padding-right:15px}
- .mmSnapDock{background:rgba(255,255,255,.94)!important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid #e9e5f4!important;box-shadow:0 -8px 24px #30205b0c!important}
- .mmSnapDock>button.active{background:#f0ebff!important;border-radius:15px!important}
- .mmSnapDock>button.mmDockCamera{background:var(--grad)!important;color:#fff!important;box-shadow:0 6px 16px #7651e638!important}
+body{background:#f8f7fc}
+header{box-shadow:0 3px 18px #30205b0a}
+.wrap{padding-left:15px;padding-right:15px}
+.mmSnapDock{background:rgba(255,255,255,.94)!important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid #e9e5f4!important;box-shadow:0 -8px 24px #30205b0c!important}
+.mmSnapDock>button.active{background:#f0ebff!important;border-radius:15px!important}
+.mmSnapDock>button.mmDockCamera{background:var(--grad)!important;color:#fff!important;box-shadow:0 6px 16px #7651e638!important}
 }
 [data-theme=night] body{background:radial-gradient(ellipse at 12% 0%,#28213e 0,transparent 35%),#11131e}
 [data-theme=night] header{background:rgba(25,27,41,.9)!important;border-color:#333548!important}
@@ -5900,8 +5948,8 @@ body:after{width:280px;height:280px;right:-160px;bottom:12%;background:#e2a0ff;a
 /* Gentle lift and glow on interactive content */
 .card,.panel,.post,.postCard,.composer,.story,.storyCard,.mmGameTile,.dmShell{transition:transform .24s cubic-bezier(.2,.8,.2,1),box-shadow .24s,border-color .24s}
 @media(hover:hover){
- .card:hover,.panel:hover,.post:hover,.postCard:hover,.mmGameTile:hover{transform:translateY(-3px)}
- .story:hover,.storyCard:hover{transform:translateY(-2px)}
+.card:hover,.panel:hover,.post:hover,.postCard:hover,.mmGameTile:hover{transform:translateY(-3px)}
+.story:hover,.storyCard:hover{transform:translateY(-2px)}
 }
 .story img,.storyCard img{transition:transform .35s ease,filter .35s ease}
 .story:hover img,.storyCard:hover img{transform:scale(1.035);filter:saturate(1.08)}
@@ -5947,15 +5995,15 @@ article.box .actions button[aria-label="Share"]:hover{transform:translateY(-2px)
 [data-theme=night] .overlay .box.stack>input[readonly]{background:#242238!important;color:#d6caff}
 [data-theme=night] .overlay .box.stack>button.soft{background:#30284c!important;border-color:#484064}
 @media(max-width:720px){
- .mmTabs{margin-left:0;margin-right:0}
- .mmGrid{gap:5px!important}
- .mmGrid button{border-radius:9px!important}
- .overlay .box.stack{padding:19px!important;border-radius:22px!important}
- .overlay .box.stack>button{min-height:48px}
+.mmTabs{margin-left:0;margin-right:0}
+.mmGrid{gap:5px!important}
+.mmGrid button{border-radius:9px!important}
+.overlay .box.stack{padding:19px!important;border-radius:22px!important}
+.overlay .box.stack>button{min-height:48px}
 }
 @media(prefers-reduced-motion:reduce){
- .mmTabs button,.mmGrid button,.mmGrid img,.mmGrid video,.overlay .box.stack>button,article.box .actions button[aria-label="Share"]{transition:none!important}
- .mmGrid button:hover,.overlay .box.stack>button:hover{transform:none!important}
+.mmTabs button,.mmGrid button,.mmGrid img,.mmGrid video,.overlay .box.stack>button,article.box .actions button[aria-label="Share"]{transition:none!important}
+.mmGrid button:hover,.overlay .box.stack>button:hover{transform:none!important}
 }
 </style>
 
@@ -5968,50 +6016,50 @@ article.box .actions button[aria-label="Share"]:hover{transform:translateY(-2px)
 <style id="meet-me-static-mobile-nav">
 /* Touch scrolling stays native. Keep browser zoom available outside the inbox. */
 @media (pointer:coarse),(max-width:720px){
- html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
- .dmShell,.dmList,.dmLine{touch-action:pan-x pan-y}
- .mmSnapDock{touch-action:pan-y}
- .dmLine,.dmPerson,.dmTime,.dmLine>div:first-of-type{min-width:0;max-width:100%}
- .dmLine>div:first-of-type{flex:1 1 0;overflow:hidden}
- .dmLine>.dmTime,.dmLine>span{flex:none;white-space:nowrap}
- .dmList,.dmInbox{overflow-x:hidden}
- .dmLine:active,.dmLine:hover,.dmShell,.dmShell:hover{transform:none!important;scale:none!important}
- html body #root :is(input:not([type=checkbox]):not([type=radio]),textarea,select){font-size:16px!important;min-width:0}
+html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+.dmShell,.dmList,.dmLine{touch-action:pan-x pan-y}
+.mmSnapDock{touch-action:pan-y}
+.dmLine,.dmPerson,.dmTime,.dmLine>div:first-of-type{min-width:0;max-width:100%}
+.dmLine>div:first-of-type{flex:1 1 0;overflow:hidden}
+.dmLine>.dmTime,.dmLine>span{flex:none;white-space:nowrap}
+.dmList,.dmInbox{overflow-x:hidden}
+.dmLine:active,.dmLine:hover,.dmShell,.dmShell:hover{transform:none!important;scale:none!important}
+html body #root :is(input:not([type=checkbox]):not([type=radio]),textarea,select){font-size:16px!important;min-width:0}
 }
 @media (display-mode:standalone) and (pointer:coarse){
- body:not(:has(.overlay)) #root{touch-action:pan-x pan-y}
+body:not(:has(.overlay)) #root{touch-action:pan-x pan-y}
 }
 @media(max-width:720px){
- html,body,#root{max-width:100%;overflow-x:clip}
- .layout.dmLayout,.dmLayout main,.dmShell,.dmInbox,.dmThread{min-width:0;max-width:100%;box-sizing:border-box}
- .dmLayout .dmShell{min-height:0;border:0;border-radius:0;box-shadow:none}
- .dmShell.dmActive{height:calc(100dvh - 64px - env(safe-area-inset-bottom));min-height:0}
- .dmInvite{padding:11px 8px}
- .dmLayout .dmSearch input{width:0;flex:1}
- #root .mmSnapDock:not(.mmDockHidden){
-  display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;
-  padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
-  box-sizing:border-box;background:var(--dock-bg,#fff)!important;border-top:1px solid var(--line)!important;
-  box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
-  --dock-ink:#56576c;--dock-active:#7045ef
- }
- [data-theme=night] #root .mmSnapDock:not(.mmDockHidden){--dock-bg:#191b29;--dock-ink:#d4d6e6;--dock-active:#bfaaff}
- #root .mmSnapDock,#root .mmSnapDock *,#root .mmSnapDock *::before,#root .mmSnapDock *::after{
-  animation:none!important;transition:none!important;transform:none!important;rotate:none!important;
-  scale:none!important;translate:none!important;filter:none!important;text-shadow:none!important
- }
- #root .mmSnapDock button::before,#root .mmSnapDock button::after,#root .mmDockLabel::before,#root .mmDockLabel::after{content:none!important}
- #root .mmSnapDock>button,#root .mmSnapDock>button.mmDockCamera{
-  position:relative;display:flex!important;flex-direction:column;align-items:center;justify-content:center;
-  gap:3px;width:100%!important;height:52px!important;min-height:52px!important;
-  padding:0!important;margin:0!important;border:0!important;background:transparent!important;
-  color:var(--dock-ink)!important;box-shadow:none!important;-webkit-tap-highlight-color:transparent
- }
- #root .mmSnapDock>button.active{color:var(--dock-active)!important}
- #root .mmSnapDock>button svg{display:block;width:24px!important;height:24px!important;margin:0;stroke:currentColor}
- #root .mmSnapDock .mmDockLabel{display:block;color:inherit;font-size:11px;line-height:14px;font-weight:600;white-space:nowrap}
- #root .mmSnapDock .active .mmDockLabel{font-weight:750}
- #root .mmSnapDock>button i{top:0;right:calc(50% - 23px)}
+html,body,#root{max-width:100%;overflow-x:clip}
+.layout.dmLayout,.dmLayout main,.dmShell,.dmInbox,.dmThread{min-width:0;max-width:100%;box-sizing:border-box}
+.dmLayout .dmShell{min-height:0;border:0;border-radius:0;box-shadow:none}
+.dmShell.dmActive{height:calc(100dvh - 64px - env(safe-area-inset-bottom));min-height:0}
+.dmInvite{padding:11px 8px}
+.dmLayout .dmSearch input{width:0;flex:1}
+#root .mmSnapDock:not(.mmDockHidden){
+display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;
+padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));
+box-sizing:border-box;background:var(--dock-bg,#fff)!important;border-top:1px solid var(--line)!important;
+box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+--dock-ink:#56576c;--dock-active:#7045ef
+}
+[data-theme=night] #root .mmSnapDock:not(.mmDockHidden){--dock-bg:#191b29;--dock-ink:#d4d6e6;--dock-active:#bfaaff}
+#root .mmSnapDock,#root .mmSnapDock *,#root .mmSnapDock *::before,#root .mmSnapDock *::after{
+animation:none!important;transition:none!important;transform:none!important;rotate:none!important;
+scale:none!important;translate:none!important;filter:none!important;text-shadow:none!important
+}
+#root .mmSnapDock button::before,#root .mmSnapDock button::after,#root .mmDockLabel::before,#root .mmDockLabel::after{content:none!important}
+#root .mmSnapDock>button,#root .mmSnapDock>button.mmDockCamera{
+position:relative;display:flex!important;flex-direction:column;align-items:center;justify-content:center;
+gap:3px;width:100%!important;height:52px!important;min-height:52px!important;
+padding:0!important;margin:0!important;border:0!important;background:transparent!important;
+color:var(--dock-ink)!important;box-shadow:none!important;-webkit-tap-highlight-color:transparent
+}
+#root .mmSnapDock>button.active{color:var(--dock-active)!important}
+#root .mmSnapDock>button svg{display:block;width:24px!important;height:24px!important;margin:0;stroke:currentColor}
+#root .mmSnapDock .mmDockLabel{display:block;color:inherit;font-size:11px;line-height:14px;font-weight:600;white-space:nowrap}
+#root .mmSnapDock .active .mmDockLabel{font-weight:750}
+#root .mmSnapDock>button i{top:0;right:calc(50% - 23px)}
 }
 </style>
 <style id="meet-chat-viewer">
@@ -6097,5 +6145,9 @@ dialog.mmChatView .mmViewFrame :is(img,video){display:block;width:100%;height:10
 button.mmUp{display:flex;align-items:center;gap:12px;padding:14px 0;width:100%;min-width:0;margin:0;text-align:left;font-size:14px;overflow-wrap:anywhere}
 .mmUp+.mmUp{border-top:1px solid var(--line)}
 .mmUp small{display:block;margin-top:4px}
+</style><style>
+.mmPicture .mmPhotoSave{position:absolute;right:12px;bottom:12px;border-radius:50%;color:white;background:#121226ac;display:grid;place-items:center;width:40px;height:40px;z-index:1}
+.dmDetails button.mmErase{color:#dc3657!important;background:#f6446014;padding:13px;border-radius:14px;justify-content:center}
+@media(max-width:420px){.mmLensFull .lensFoot :is(.soft,.primary,.lensRetake){padding:10px 12px;min-width:0}}
 </style></body>
 </html>
