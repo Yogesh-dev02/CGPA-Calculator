@@ -1,6 +1,6 @@
 # Gradepath · CGPA Calculator & Target Planner
 
-[Open Gradepath](https://yogesh-dev02.github.io/gradepath/) · [Calculation logic](index.html)
+[Open Gradepath](https://yogesh-dev02.github.io/CGPA-Calculator/) · [Calculation logic](index.html)
 
 Gradepath helps students calculate a credit-weighted CGPA and work out the SGPA they need to reach a target.
 
@@ -26,4 +26,4 @@ Open [localhost on port 8000](http://127.0.0.1:8000/) in your browser.
 
 ---
 
-[Yogesh Srivastava](https://github.com/Yogesh-dev02) · [Portfolio](https://yogesh-dev02.github.io/)
+[Yogesh Srivastava](https://github.com/Yogesh-dev02) · [Portfolio](https://yogesh-dev02.github.io/Portfolio/)

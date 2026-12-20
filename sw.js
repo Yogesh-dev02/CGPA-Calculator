@@ -1,8 +1,8 @@
-const key='gradepath-v1', base=self.registration.scope
+const key='gradepath-app-v2', base=self.registration.scope
 const files=['./','index.html','app.webmanifest','icon-192.png','icon-512.png'].map(p=>new URL(p,base).href)
 self.addEventListener('install',e=>e.waitUntil(caches.open(key).then(c=>c.addAll(files)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
-for(const name of await caches.keys()) if(name.startsWith('gradepath-v')&&name!==key)await caches.delete(name)
+for(const name of await caches.keys()) if(name.startsWith('gradepath-app-v')&&name!==key)await caches.delete(name)
 await self.clients.claim()
 })()))
 self.addEventListener('fetch',e=>{
